@@ -37,6 +37,14 @@ class SettingsTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValidationError):
                 settings(ALLOW_LLM=value)
 
+    def test_empty_cors_origins_means_no_browser_origin(self):
+        for value in ('', '  ', '[]'):
+            with self.subTest(value=value):
+                self.assertEqual(settings(CORS_ORIGINS=value).cors_origins, ())
+        self.assertEqual(
+            settings(CORS_ORIGINS='["https://painel.vercel.app"]').cors_origins, ('https://painel.vercel.app',),
+        )
+
     def test_secrets_never_appear_in_repr_or_errors(self):
         config = settings(API_ACCESS_KEY='api-ultrassecreta', GEMINI_API_KEY='gemini-ultrassecreta')
         self.assertNotIn('ultrassecreta', repr(config))

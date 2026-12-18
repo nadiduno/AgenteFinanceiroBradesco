@@ -1,0 +1,37 @@
+# Blueprint do Render: projeto educacional (bootcamp DIO), dados 100% sintéticos.
+# Não é produto oficial do Bradesco.
+#
+# Nenhum valor de segredo fica neste arquivo. Variáveis com `sync: false` são
+# preenchidas no painel do Render na criação do Blueprint (veja docs/deploy.md).
+# O deploy automático fica desligado: quem publica é o workflow
+# .github/workflows/deploy.yml, depois do CI verde na main.
+services:
+  - type: web
+    name: agente-financeiro-api
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    envVars:
+      # Porta padrão do Render para web services; o Dockerfile lê $PORT.
+      - key: PORT
+        value: '10000'
+      # Chave que o proxy da Vercel envia no cabeçalho X-API-Key.
+      - key: API_ACCESS_KEY
+        sync: false
+      # Só necessária com ALLOW_LLM=true.
+      - key: GEMINI_API_KEY
+        sync: false
+      # true ou false (obrigatório; recomendado false: modo determinístico).
+      - key: ALLOW_LLM
+        sync: false
+      # Lista JSON com o domínio da Vercel, por exemplo ["https://seu-app.vercel.app"].
+      - key: CORS_ORIGINS
+        sync: false
+      # Modelo estável da documentação oficial, por exemplo gemini/gemini-3.8-flash.
+      - key: LLM_MODEL
+        sync: false

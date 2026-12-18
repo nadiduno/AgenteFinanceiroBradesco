@@ -84,6 +84,9 @@ class AppSettings(BaseSettings):
     @field_validator('cors_origins', mode='before')
     @classmethod
     def _parse_origins(cls, value: Any) -> Any:
+        # Vazio equivale ao padrão: nenhuma origem de navegador permitida.
+        if isinstance(value, str) and not value.strip():
+            return ()
         origins = json.loads(value) if isinstance(value, str) else value
         if not isinstance(origins, (list, tuple)) or not all(_valid_origin(item) for item in origins):
             raise ValueError('CORS_ORIGINS deve ser uma lista JSON de origens HTTP(S) exatas')

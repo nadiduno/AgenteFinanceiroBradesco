@@ -1,0 +1,314 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Agente Financeiro — priorização de anomalias (projeto educacional)",
+    "description": "Projeto educacional (bootcamp DIO) com dados 100% sintéticos; não é produto oficial do Bradesco. Prioriza transações para revisão humana: o ranking é numérico e determinístico, e o relatório passa por guardrails antes de ser devolvido. Pontuações de anomalia não são probabilidades de fraude.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Verificação de saúde (pública)",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analisar": {
+      "post": {
+        "summary": "Gera o relatório executivo do top-N",
+        "operationId": "analyze_analisar_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutiveReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente ou incorreta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origem não permitida ou LLM desabilitado no servidor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Entrada inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de chamadas ao LLM por minuto atingido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro interno genérico.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Servidor sem chave de acesso configurada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Tempo limite da geração com LLM excedido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "ChaveDeAcesso": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AnalysisInput": {
+        "properties": {
+          "top_n": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "description": "Quantidade de casos priorizados (1 a 20).",
+            "default": 10
+          },
+          "use_llm": {
+            "type": "boolean",
+            "title": "Use Llm",
+            "description": "Pede a narrativa gerada por LLM; recusado com 403 quando ALLOW_LLM=false no servidor.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AnalysisInput"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "description": "Mensagem genérica; nunca repete a entrada nem detalhes internos."
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "description": "Identificador da requisição, igual ao cabeçalho X-Request-ID."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "request_id"
+        ],
+        "title": "ErrorResponse"
+      },
+      "ExecutiveReport": {
+        "properties": {
+          "casos": {
+            "items": {
+              "$ref": "#/components/schemas/ReportCase"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Casos"
+          },
+          "recomendacoes": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Recomendacoes"
+          },
+          "limitacoes": {
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Limitacoes"
+          },
+          "degradado": {
+            "type": "boolean",
+            "title": "Degradado",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "casos",
+          "recomendacoes",
+          "limitacoes"
+        ],
+        "title": "ExecutiveReport"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HealthResponse"
+      },
+      "ReportCase": {
+        "properties": {
+          "id_transacao": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Id Transacao"
+          },
+          "posicao": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Posicao"
+          },
+          "resumo": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Resumo"
+          },
+          "fatores": {
+            "items": {
+              "$ref": "#/components/schemas/ReportFactor"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Fatores"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id_transacao",
+          "posicao",
+          "resumo",
+          "fatores"
+        ],
+        "title": "ReportCase"
+      },
+      "ReportFactor": {
+        "properties": {
+          "nome": {
+            "type": "string",
+            "enum": [
+              "valor_vs_mediana_cliente",
+              "cidade_nova_cliente",
+              "hora_fora_padrao_cliente",
+              "dispositivo_novo",
+              "idade_conta_destino_dias",
+              "qtd_transacoes_ultima_hora"
+            ],
+            "title": "Nome"
+          },
+          "rotulo": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Rotulo"
+          },
+          "valor": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Valor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "nome",
+          "rotulo",
+          "valor"
+        ],
+        "title": "ReportFactor"
+      }
+    },
+    "securitySchemes": {
+      "ChaveDeAcesso": {
+        "type": "apiKey",
+        "description": "Chave de acesso da API (API_ACCESS_KEY). Nunca envie do navegador: use um proxy no servidor.",
+        "in": "header",
+        "name": "X-API-Key"
+      }
+    }
+  }
+}

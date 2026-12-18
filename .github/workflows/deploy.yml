@@ -1,0 +1,63 @@
+name: Deploy
+
+# Publica no Render somente depois do CI verde em um push na main.
+# O deploy hook recebe o commit exato que passou no CI (`ref`), e o smoke test
+# espera o /health responder com esse commit no cabeçalho X-App-Version.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy no Render e smoke test
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+
+      - name: Conferir secrets
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_URL: ${{ secrets.RENDER_API_URL }}
+        run: |
+          missing=0
+          [ -n "$RENDER_DEPLOY_HOOK_URL" ] || { echo "::error::Secret RENDER_DEPLOY_HOOK_URL ausente"; missing=1; }
+          [ -n "$RENDER_API_URL" ] || { echo "::error::Secret RENDER_API_URL ausente"; missing=1; }
+          exit "$missing"
+
+      - name: Disparar deploy hook do Render
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          case "$RENDER_DEPLOY_HOOK_URL" in *\?*) sep='&' ;; *) sep='?' ;; esac
+          status="$(curl -sS -o resposta.json -w '%{http_code}' -X POST "${RENDER_DEPLOY_HOOK_URL}${sep}ref=${COMMIT_SHA}")"
+          echo "Render respondeu HTTP $status"
+          case "$status" in
+            200|202) ;;
+            *) echo "::error::Deploy hook falhou com HTTP $status"; exit 1 ;;
+          esac
+          python3 -c 'import json; d=json.load(open("resposta.json")); print("deploy:", (d.get("deploy") or {}).get("id", "em fila"))' || true
+
+      - name: Smoke test da URL pública
+        env:
+          SMOKE_BASE_URL: ${{ secrets.RENDER_API_URL }}
+          # Opcional: com este secret, o smoke test também gera um relatório determinístico.
+          SMOKE_API_KEY: ${{ secrets.RENDER_SMOKE_API_KEY }}
+        run: python3 src/deploy_smoke.py --commit "$COMMIT_SHA" --timeout 1200 --interval 20
