@@ -1,8 +1,8 @@
-# Execução real do orquestrador — 2026-12-18
+# Execuções reais do orquestrador — 2026-12-18
 
 > Projeto educacional (bootcamp DIO), dados 100% sintéticos. Não é produto oficial do Bradesco.
 
-## Resultado
+## Tentativa 1 (sem retry)
 
 **Falhou no provedor: HTTP 503 `UNAVAILABLE`** ("This model is currently experiencing high demand"). Nenhum relatório foi gerado, então não há saída de guardrails para auditar. Conforme a política combinada, não houve retry automático nem nova tentativa manual.
 
@@ -26,8 +26,32 @@ Registro estruturado: [`execucao-real-2026-12-18.json`](execucao-real-2026-12-18
 - O **503** é falta de capacidade do provedor naquele momento, não erro de configuração, de chave ou de contexto. O mesmo tipo de erro já tinha ocorrido numa execução da Fase 4 do bootcamp.
 - O teto de chamadas e o log por execução funcionaram como planejado: a falha foi registrada com tipo de erro, número de chamadas, tokens e custo.
 
+## Tentativa 2 (com retry de 429/503 dentro do teto)
+
+Autorizada após ativar, no CLI, a repetição de 429/503 com espera de 5, 15 e 45 s, cada tentativa contando no teto de 8 chamadas.
+
+**Falhou de novo com HTTP 503 `UNAVAILABLE`.** Nenhum relatório.
+
+| Item | Valor |
+|---|---|
+| Início (UTC) | 2026-12-18T17:24:47Z |
+| Configuração | a mesma da tentativa 1, com retry de 429/503 |
+| Chamadas ao provedor | 7 de no máximo 8: 2 concluídas e 5 respostas 503 |
+| Retries | uma chamada se recuperou após 5 s; a última recebeu 503 em todas as esperas (5, 15 e 45 s) e o cliente desistiu |
+| Etapa da falha | `crew.kickoff`, resposta final forçada do agente ao atingir `max_iter` |
+| Latência total | 340,1 s |
+| Tokens / custo | 1.231 de entrada, 522 de saída / US$ 0,0029 |
+| Guardrails | não executados |
+
+Registro estruturado: [`execucao-real-2026-12-18-tentativa-2.json`](execucao-real-2026-12-18-tentativa-2.json). Nenhuma chave no log (busca por padrões de chave).
+
+## Leitura das duas tentativas
+
+- As duas falhas são de capacidade do provedor (503 de alta demanda) ao longo de cerca de 20 minutos, não de configuração, chave, contexto ou prazo. O 504 não se repetiu em nenhuma das quatro chamadas concluídas.
+- O retry funcionou como projetado: recuperou uma chamada, respeitou as esperas e o teto e desistiu sem ultrapassar 8 chamadas.
+- O fluxo completo (crew + Redator + guardrails) ainda não foi exercitado com o provedor real; o ensaio offline com CrewAI e MCP reais cobre a integração.
+
 ## Opções para uma nova tentativa (cada uma exige autorização explícita)
 
-1. Repetir a mesma configuração em outro horário.
-2. Permitir retry com espera para 503/429 dentro do teto de 8 chamadas por execução (o cliente já implementa espera de 5, 15 e 45 s, hoje desligada quando há teto).
-3. Usar outro modelo estável da documentação oficial, como `gemini-3.6-flash`.
+1. Repetir a mesma configuração em outro horário, fora de pico.
+2. Usar outro modelo estável da documentação oficial, como `gemini-3.6-flash`.

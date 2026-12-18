@@ -287,3 +287,4 @@ Todos os números desta especificação vêm de dados gerados sinteticamente, de
 ### Execução real autorizada (2026-12-18)
 
 - Uma execução com `gemini-3.8-flash`, thinking `low`, prazo de 120 s por chamada e teto de 8 chamadas: **HTTP 503 `UNAVAILABLE`** (alta demanda) na 2ª chamada, ainda na crew. Sem relatório e sem guardrails executados; 484 tokens, custo estimado US$ 0,0009, 103,8 s. O 504 não se repetiu na chamada concluída, mas a correção não está comprovada no fluxo completo. Registro em `reports/execucao-real-2026-12-18.md` e `.json`. Não repetir sem nova autorização.
+- Segunda execução autorizada, com retry de 429/503 no CLI dentro do teto: **HTTP 503 de novo**. Foram 7 chamadas (2 concluídas e 5 respostas 503; uma recuperada após 5 s, a última esgotou as esperas de 5, 15 e 45 s), 340,1 s, 1.753 tokens, US$ 0,0029. Sem relatório. Registro em `reports/execucao-real-2026-12-18-tentativa-2.json`. Não repetir sem nova autorização.
