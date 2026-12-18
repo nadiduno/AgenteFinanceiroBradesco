@@ -50,7 +50,7 @@ class RehearsalProvider(LLMProvider):
     name = 'ensaio'
     model = 'ensaio-offline'
 
-    def create_llm(self, timeout=60, call_guard=None):
+    def create_llm(self, timeout=60, call_guard=None, retry_transient=False):
         llm = RehearsalLLM(model=self.model)
         object.__setattr__(llm, '_ensaio_guard', call_guard)
         return llm
