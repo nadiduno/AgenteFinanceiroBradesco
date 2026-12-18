@@ -1,0 +1,89 @@
+{
+  "gerado_por": "python -m src.ml.evaluate",
+  "aviso": "Dados 100% sintéticos; métricas exploratórias de um único corte temporal. Não representam desempenho em dados reais. Scores não são probabilidades.",
+  "protocolo": {
+    "divisao": "temporal 80/20 por data_hora",
+    "corte_temporal": "2023-10-21 17:07:36",
+    "n_treino": 4000,
+    "n_teste": 1000,
+    "positivos_teste": 30,
+    "prevalencia_teste": 0.03,
+    "features": [
+      "valor_z_cliente",
+      "cidade_nova_cliente",
+      "hora_fora_padrao_cliente",
+      "dispositivo_novo",
+      "idade_conta_destino_dias",
+      "qtd_transacoes_ultima_hora"
+    ],
+    "modelo": "IsolationForest(n_estimators=200, contamination=auto)",
+    "semente_modelo": 42,
+    "semente_bootstrap": 42,
+    "reamostragens_bootstrap": 1000,
+    "rotulos": "lidos somente após calcular os scores do teste"
+  },
+  "modelo_isolation_forest": {
+    "pr_auc": 0.7753,
+    "precision_at_k": {
+      "50": 0.46,
+      "100": 0.25,
+      "200": 0.14
+    },
+    "recall_at_k": {
+      "50": 0.7667,
+      "100": 0.8333,
+      "200": 0.9333
+    },
+    "pr_auc_bootstrap": {
+      "ic95_inferior": 0.6209,
+      "ic95_superior": 0.8973,
+      "reamostragens_validas": 1000
+    },
+    "pr_auc_entre_sementes": {
+      "media": 0.7753,
+      "desvio_padrao": 0.0046,
+      "sementes": [
+        42,
+        43,
+        44,
+        45,
+        46
+      ]
+    }
+  },
+  "baselines": {
+    "aleatorio_esperado": {
+      "descricao": "ordem aleatória: PR-AUC e precision@k esperados iguais à prevalência",
+      "pr_auc": 0.03,
+      "precision_at_k": {
+        "50": 0.03,
+        "100": 0.03,
+        "200": 0.03
+      },
+      "recall_at_k": {
+        "50": 0.05,
+        "100": 0.1,
+        "200": 0.2
+      }
+    },
+    "regra_zscore_valor": {
+      "descricao": "ordena pelo z-score do valor frente ao histórico do cliente",
+      "pr_auc": 0.3573,
+      "precision_at_k": {
+        "50": 0.2,
+        "100": 0.12,
+        "200": 0.065
+      },
+      "recall_at_k": {
+        "50": 0.3333,
+        "100": 0.4,
+        "200": 0.4333
+      }
+    }
+  },
+  "versoes": {
+    "python": "3.11",
+    "numpy": "2.4.6",
+    "scikit_learn": "1.9.1"
+  }
+}

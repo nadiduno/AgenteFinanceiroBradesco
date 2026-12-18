@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
+from support import SyntheticDatabaseEnvironment
 
 from src.crew import main as crew_main
 from src.crew.guardrails import generate_validated_report, validate_report
@@ -19,6 +20,16 @@ from src.crew.tools import (
     _get_numeric_top_ten,
     build_deterministic_report,
 )
+
+_DATABASE = SyntheticDatabaseEnvironment()
+
+
+def setUpModule():
+    _DATABASE.start()
+
+
+def tearDownModule():
+    _DATABASE.stop()
 
 
 class GuardrailTests(unittest.TestCase):

@@ -1,9 +1,11 @@
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
+from src.config import resolve_db_path
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / 'data' / 'transacoes.db'
 CITIES = ('SAO PAULO', 'RIO DE JANEIRO', 'CURITIBA', 'SALVADOR', 'RECIFE', 'BRASILIA')
@@ -21,7 +23,7 @@ CATEGORIES = (
 CHANNELS = ('app', 'web', 'POS', 'ATM')
 TRANSACTION_TYPES = ('PIX', 'TED', 'DOC', 'BOLETO', 'CARTAO', 'SAQUE')
 NOT_APPLICABLE = 'não aplicável'
-DESCRIPTION_RULES = {
+DESCRIPTION_RULES: dict[tuple[str, str, str], tuple[tuple[str, ...], str | None]] = {
     ('SAQUE', 'ATM', NOT_APPLICABLE): (('saque', 'vários saques'), None),
     ('PIX', 'app', NOT_APPLICABLE): (('pix ', 'transferência '), None),
     ('PIX', 'web', NOT_APPLICABLE): (('pix ', 'transferência '), None),
@@ -109,6 +111,7 @@ def format_currency_brl(amount):
 
 def build_transaction_description(transaction, rng):
     """Gera texto coerente com tipo, canal e categoria sem consultar rótulos."""
+    descriptions: tuple[str, ...] | list[str]
     hour = transaction['timestamp'].hour
     amount_ratio = transaction['amount'] / transaction['client_median']
     has_risk_context = any((
@@ -256,7 +259,7 @@ def build_transaction_description(transaction, rng):
 
 
 def generate_synthetic_data(
-    db_path=DEFAULT_DB_PATH,
+    db_path=None,
     n_rows=5000,
     anomaly_rate=0.02,
     seed=42,
@@ -267,13 +270,13 @@ def generate_synthetic_data(
     if not 0 <= anomaly_rate <= 1:
         raise ValueError('anomaly_rate deve estar entre zero e um.')
 
-    db_path = Path(db_path)
+    db_path = resolve_db_path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
 
     client_ids = [f'CLI{number:05d}' for number in range(1, 501)]
-    client_medians = dict(zip(client_ids, np.exp(rng.uniform(4.3, 6.2, len(client_ids)))))
-    home_cities = dict(zip(client_ids, rng.choice(CITIES, len(client_ids))))
+    client_medians = dict(zip(client_ids, np.exp(rng.uniform(4.3, 6.2, len(client_ids))), strict=True))
+    home_cities = dict(zip(client_ids, rng.choice(CITIES, len(client_ids)), strict=True))
     clients = [
         (client_id, f'Cliente {client_id}', int(rng.integers(300, 1001)))
         for client_id in client_ids
@@ -283,7 +286,7 @@ def generate_synthetic_data(
     fraud_indices = set(rng.choice(n_rows, n_fraud, replace=False).tolist())
     transaction_rows = []
     labels = []
-    previous_client_times = {}
+    previous_client_times: dict[str, Any] = {}
 
     for index in range(n_rows):
         transaction_id = index + 1

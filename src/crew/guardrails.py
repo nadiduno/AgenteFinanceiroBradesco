@@ -6,12 +6,10 @@ from collections.abc import Callable
 from contextlib import closing
 from contextvars import ContextVar
 from decimal import Decimal, InvalidOperation
-from pathlib import Path
 
+from src.config import resolve_db_path
 from src.crew.schemas import ExecutiveReport
 from src.crew.tools import _format_currency_brl, build_deterministic_report
-from src.ml.transaction_anomaly import DEFAULT_DB_PATH
-
 
 LOGGER = logging.getLogger(__name__)
 REQUEST_ID = ContextVar('request_id', default='cli')
@@ -59,7 +57,7 @@ def _tool_numbers(ranking):
     return numbers
 
 
-def validate_report(candidate, ranking, db_path=DEFAULT_DB_PATH, top_n=10):
+def validate_report(candidate, ranking, db_path=None, top_n=10):
     if isinstance(candidate, ExecutiveReport):
         candidate = candidate.model_dump()
     if isinstance(candidate, str):
@@ -80,7 +78,7 @@ def validate_report(candidate, ranking, db_path=DEFAULT_DB_PATH, top_n=10):
     cited_ids = [case['id_transacao'] for case in report['casos']]
     all_ids = list(set(expected_ids + cited_ids))
     placeholders = ','.join('?' for _ in all_ids)
-    path = Path(db_path).resolve()
+    path = resolve_db_path(db_path).resolve()
     with closing(sqlite3.connect(f'{path.as_uri()}?mode=ro', uri=True)) as connection:
         rows = connection.execute(
             f'SELECT id, valor, data_hora, localizacao, tipo_transacao, canal, '
@@ -104,7 +102,7 @@ def validate_report(candidate, ranking, db_path=DEFAULT_DB_PATH, top_n=10):
             raise ValueError('Valor formatado da ferramenta diverge do banco.')
 
     deterministic = build_deterministic_report(ranking)
-    for case, source in zip(report['casos'], deterministic['casos']):
+    for case, source in zip(report['casos'], deterministic['casos'], strict=True):
         if case['posicao'] != source['posicao']:
             raise ValueError('Posição no ranking divergente da ferramenta.')
         if case['fatores'] != source['fatores']:
@@ -151,7 +149,7 @@ def validate_report(candidate, ranking, db_path=DEFAULT_DB_PATH, top_n=10):
 
 
 def generate_validated_report(
-    generate: Callable[[str | None], object], ranking, db_path=DEFAULT_DB_PATH,
+    generate: Callable[[str | None], object], ranking, db_path=None,
     top_n=10,
 ):
     error_message = None

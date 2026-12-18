@@ -252,3 +252,15 @@ Todos os números desta especificação vêm de dados gerados sinteticamente, de
   CORS e chave de acesso protegida.
 - [x] Incluídos estrutura de pastas e próximos passos. Suíte existente após a
   correção MCP: 90 testes aprovados; nenhuma chamada adicional ao provedor.
+
+## 13. Case de entrevista — Fase 1: qualidade, observabilidade e CI
+
+- [x] `pyproject.toml` (Python 3.11) com núcleo/API e extras `llm`, `hf` e `dev`; `requirements.txt` e `requirements-dev.txt` travados por `uv pip compile --universal`. `matplotlib` saiu das dependências por não ser usado.
+- [x] `src/config.py` com `pydantic-settings` substitui os `os.getenv` de `src/api/app.py`, `src/crew/main.py` e `src/crew/tools.py`, com os mesmos nomes do `.env.example`. Booleanos aceitam só `true`/`false`; chaves ficam em `SecretStr`; erros não ecoam valores. `DATABASE_URL` passou a valer também para CLI e avaliação. O servidor MCP, processo separado, continua lendo o ambiente diretamente.
+- [x] `LLMProvider` (`src/crew/providers.py`): `GeminiProvider` passa a chave explicitamente ao cliente; `FakeLLMProvider` é determinístico, conta tokens aproximados e não usa rede.
+- [x] Log JSON por execução (`src/observability.py`): modo, provedor, modelo, latência, tokens, custo estimado (só com preços configurados), resultado dos guardrails (`aprovado`, `corrigido`, `fallback`), tentativas do Redator e status/tipo de erro.
+- [x] `python -m src.ml.evaluate` grava `reports/metrics.json` com sementes fixas: PR-AUC 0,7753 (IC95 bootstrap 0,621–0,897), precision@100 0,25, recall@100 0,83; baselines aleatório (0,03) e regra por z-score do valor (0,357). Rótulos lidos só depois dos scores. Model card em `docs/model_card.md`.
+- [x] `tests/eval/`: nove tipos de alucinação simulados com o provedor fake são rejeitados na primeira tentativa e, quando persistentes, levam ao fallback degradado; a métrica independente `factual_fidelity` confirma 100% de fidelidade no relatório final.
+- [x] Testes usam base sintética temporária (semente 42); a suíte passa sem `data/transacoes.db`. Teste e2e sobe Uvicorn real e chama `/health` e `/analisar`.
+- [x] `Dockerfile` multi-stage, usuário não-root, base gerada no build, `uvicorn` em `$PORT`. `.github/workflows/ci.yml`: ruff, mypy, pytest com cobertura mínima de 87% e build + smoke test da imagem.
+- Verificação local: 127 testes aprovados (pytest e unittest), cobertura 89,7% (linha de base 87%), ruff e mypy sem apontamentos. Docker não está instalado na máquina local; o build da imagem é verificado só no CI.

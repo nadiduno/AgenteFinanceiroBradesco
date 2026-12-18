@@ -1,0 +1,710 @@
+aiofile==3.14.0
+    # via py-key-value-aio
+aiofiles==24.1.0
+    # via crewai
+aiohappyeyeballs==2.7.1
+    # via aiohttp
+aiohttp==3.14.5
+    # via instructor
+aiosignal==1.4.0
+    # via aiohttp
+aiosqlite==0.21.0
+    # via crewai
+annotated-doc==0.0.7
+    # via
+    #   fastapi
+    #   typer
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   fastapi
+    #   google-genai
+    #   httpx
+    #   httpx2
+    #   mcp
+    #   openai
+    #   py-key-value-aio
+    #   sse-starlette
+    #   starlette
+    #   watchfiles
+appdirs==1.4.4
+    # via
+    #   crewai
+    #   crewai-cli
+    #   crewai-core
+ast-serialize==0.13.1
+    # via mypy
+attrs==26.1.0
+    # via
+    #   aiohttp
+    #   cyclopts
+    #   jsonschema
+    #   jsonschema-path
+    #   referencing
+authlib==1.9.12
+    # via fastmcp-slim
+backports-tarfile==1.2.0 ; python_full_version < '3.12'
+    # via jaraco-context
+beartype==0.23.1
+    # via py-key-value-aio
+beautifulsoup4==4.15.0
+    # via crewai-tools
+cachetools==8.0.5
+    # via py-key-value-aio
+caio==1.0.0
+    # via aiofile
+cel-python==0.5.0
+    # via crewai
+certifi==2026.11.20
+    # via
+    #   crewai-cli
+    #   fastmcp-slim
+    #   httpcore
+    #   httpx
+    #   requests
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+    # via cryptography
+charset-normalizer==3.5.3
+    # via
+    #   pdfminer-six
+    #   requests
+click==8.5.1
+    # via
+    #   crewai
+    #   crewai-cli
+    #   huggingface-hub
+    #   uvicorn
+cloudpickle==3.1.3
+    # via joblib
+colorama==0.4.6 ; sys_platform == 'win32'
+    # via
+    #   pytest
+    #   tqdm
+    #   typer
+coverage==7.18.0
+    # via pytest-cov
+crewai==1.15.52
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai-tools
+crewai-cli==1.15.52
+    # via crewai
+crewai-core==1.15.52
+    # via
+    #   crewai
+    #   crewai-cli
+crewai-tools==1.15.52
+    # via agente-financeiro (pyproject.toml)
+cryptography==51.0.1
+    # via
+    #   authlib
+    #   crewai-cli
+    #   crewai-core
+    #   google-auth
+    #   joserfc
+    #   pdfminer-six
+    #   pyjwt
+    #   secretstorage
+cyclopts==5.8.0
+    # via fastmcp-slim
+defusedxml==0.7.1
+    # via youtube-transcript-api
+deprecation==2.1.0
+    # via lancedb
+distro==1.9.0
+    # via
+    #   google-genai
+    #   openai
+dnspython==2.9.2
+    # via email-validator
+docstring-parser==0.18.0
+    # via
+    #   cyclopts
+    #   instructor
+email-validator==2.4.0
+    # via pydantic
+et-xmlfile==2.0.0
+    # via openpyxl
+exceptiongroup==1.3.2
+    # via fastmcp-slim
+fastapi==0.168.3
+    # via agente-financeiro (pyproject.toml)
+fastmcp==3.4.16
+    # via agente-financeiro (pyproject.toml)
+fastmcp-slim==3.4.16
+    # via fastmcp
+filelock==4.6.2
+    # via huggingface-hub
+flatbuffers==26.12.11
+    # via onnxruntime
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+fsspec==2026.9.0
+    # via huggingface-hub
+google-auth==2.63.7
+    # via google-genai
+google-genai==3.11.1
+    # via agente-financeiro (pyproject.toml)
+google-re2==1.1.20261208
+    # via cel-python
+googleapis-common-protos==1.76.0
+    # via opentelemetry-exporter-otlp-proto-http
+griffelib==2.4.1
+    # via fastmcp-slim
+grpcio==1.86.1
+    # via qdrant-client
+h11==0.16.0
+    # via
+    #   httpcore
+    #   httpcore2
+    #   uvicorn
+h2==4.4.1
+    # via httpx
+hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
+    # via huggingface-hub
+hpack==4.2.0
+    # via h2
+httpcore==1.0.9
+    # via httpx
+httpcore2==2.18.1 ; sys_platform != 'emscripten'
+    # via httpx2
+httpx==0.28.1
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai
+    #   crewai-cli
+    #   crewai-core
+    #   fastmcp-slim
+    #   mcp
+    #   openai
+    #   qdrant-client
+httpx-sse==0.4.3
+    # via mcp
+httpx2==2.18.1
+    # via
+    #   google-genai
+    #   huggingface-hub
+httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscripten'
+    # via httpx2
+huggingface-hub==2.8.0
+    # via tokenizers
+hyperframe==6.1.0
+    # via h2
+idna==3.22
+    # via
+    #   anyio
+    #   email-validator
+    #   httpx
+    #   httpx2
+    #   requests
+    #   yarl
+importlib-metadata==10.2.0 ; python_full_version < '3.12'
+    # via keyring
+iniconfig==2.3.1
+    # via pytest
+instructor==1.15.4
+    # via crewai
+jaraco-classes==3.4.0
+    # via keyring
+jaraco-context==6.1.2
+    # via keyring
+jaraco-functools==4.6.0
+    # via keyring
+jeepney==0.9.0 ; sys_platform == 'linux'
+    # via
+    #   keyring
+    #   secretstorage
+jinja2==3.1.6
+    # via instructor
+jiter==0.14.0
+    # via
+    #   instructor
+    #   openai
+jmespath==1.1.0
+    # via cel-python
+joblib==1.6.0
+    # via scikit-learn
+joserfc==1.8.0
+    # via
+    #   authlib
+    #   fastmcp-slim
+json-repair==0.60.1
+    # via crewai
+json5==0.10.0
+    # via crewai
+jsonref==1.1.0
+    # via
+    #   crewai
+    #   fastmcp-slim
+    #   mcpadapt
+jsonschema==4.26.0
+    # via mcp
+jsonschema-path==0.5.0
+    # via fastmcp-slim
+jsonschema-specifications==2025.9.1
+    # via jsonschema
+keyring==25.7.0
+    # via py-key-value-aio
+lance-namespace==0.13.0
+    # via lancedb
+lance-namespace-urllib3-client==0.13.0
+    # via lance-namespace
+lancedb==0.42.1
+    # via crewai
+lark==1.3.1
+    # via cel-python
+lazy-importer==0.1.0 ; python_full_version < '3.12'
+    # via importlib-metadata
+librt==0.17.0 ; platform_python_implementation != 'PyPy'
+    # via mypy
+linkify-it-py==2.2.2
+    # via markdown-it-py
+lxml==6.2.1
+    # via python-docx
+markdown-it-py==4.4.0
+    # via
+    #   mdit-py-plugins
+    #   rich
+    #   textual
+markupsafe==3.0.4
+    # via jinja2
+mcp==1.30.0
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai
+    #   crewai-tools
+    #   fastmcp-slim
+    #   mcpadapt
+mcpadapt==0.1.19 ; python_full_version < '3.12'
+    # via crewai-tools
+mcpadapt==0.1.20 ; python_full_version >= '3.12'
+    # via crewai-tools
+mdit-py-plugins==0.8.0
+    # via textual
+mdurl==0.1.2
+    # via markdown-it-py
+more-itertools==11.2.1
+    # via
+    #   jaraco-classes
+    #   jaraco-functools
+multidict==7.3.0
+    # via
+    #   aiohttp
+    #   yarl
+mypy==2.5.0
+    # via agente-financeiro (pyproject.toml)
+mypy-extensions==1.2.0
+    # via
+    #   librt
+    #   mypy
+narwhals==2.31.0
+    # via scikit-learn
+networkx==3.6.1 ; python_full_version < '3.12'
+    # via pymupdf
+networkx==3.7 ; python_full_version >= '3.12'
+    # via pymupdf
+numpy==2.4.6 ; python_full_version < '3.12'
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   lancedb
+    #   onnxruntime
+    #   pandas
+    #   pymupdf
+    #   qdrant-client
+    #   scikit-learn
+    #   scipy
+numpy==2.5.5 ; python_full_version >= '3.12'
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   lancedb
+    #   onnxruntime
+    #   pandas
+    #   pymupdf
+    #   qdrant-client
+    #   scikit-learn
+    #   scipy
+oauthlib==4.0.1
+    # via crewai
+onnxruntime==1.32.0
+    # via pymupdf
+openai==2.54.0
+    # via
+    #   crewai
+    #   instructor
+openapi-pydantic==0.6.0
+    # via fastmcp-slim
+openpyxl==3.1.5
+    # via crewai
+opentelemetry-api==1.46.2
+    # via
+    #   crewai
+    #   crewai-core
+    #   fastapi
+    #   fastmcp-slim
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport==0.67b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.67b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.46.2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.46.2
+    # via
+    #   crewai
+    #   crewai-core
+opentelemetry-proto==1.46.2
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.46.2
+    # via
+    #   crewai
+    #   crewai-core
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.67b2
+    # via opentelemetry-sdk
+overrides==7.7.0 ; python_full_version < '3.12'
+    # via lancedb
+packaging==26.4
+    # via
+    #   crewai-cli
+    #   crewai-core
+    #   deprecation
+    #   fastmcp-slim
+    #   huggingface-hub
+    #   lancedb
+    #   onnxruntime
+    #   pytest
+pandas==3.1.2
+    # via agente-financeiro (pyproject.toml)
+pathable==0.6.0
+    # via jsonschema-path
+pathspec==1.1.1
+    # via mypy
+pdfminer-six==20260107
+    # via pdfplumber
+pdfplumber==0.11.11
+    # via crewai
+pendulum==3.3.0
+    # via cel-python
+pillow==13.0.0
+    # via pdfplumber
+platformdirs==4.16.0
+    # via
+    #   fastmcp-slim
+    #   textual
+pluggy==1.7.0
+    # via
+    #   pytest
+    #   pytest-cov
+portalocker==2.7.0
+    # via
+    #   crewai
+    #   crewai-core
+    #   qdrant-client
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+protobuf==7.37.0
+    # via
+    #   googleapis-common-protos
+    #   onnxruntime
+    #   opentelemetry-proto
+    #   qdrant-client
+psutil==7.2.2
+    # via pymupdf
+py-key-value-aio==0.4.6
+    # via fastmcp-slim
+pyarrow==26.0.1
+    # via lancedb
+pyasn1==0.6.5
+    # via pyasn1-modules
+pyasn1-modules==0.4.2
+    # via google-auth
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+    # via cffi
+pydantic==2.12.5
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai
+    #   crewai-cli
+    #   crewai-core
+    #   fastapi
+    #   fastmcp-slim
+    #   google-genai
+    #   instructor
+    #   lance-namespace-urllib3-client
+    #   lancedb
+    #   mcp
+    #   mcpadapt
+    #   openai
+    #   openapi-pydantic
+    #   pydantic-settings
+    #   qdrant-client
+    #   typer
+pydantic-core==2.41.5
+    # via
+    #   instructor
+    #   pydantic
+pydantic-settings==2.16.4
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai
+    #   crewai-cli
+    #   fastmcp-slim
+    #   mcp
+pygments==2.21.0
+    # via
+    #   pytest
+    #   rich
+    #   rich-rst
+    #   textual
+pyjwt==2.15.1
+    # via
+    #   crewai
+    #   crewai-cli
+    #   crewai-core
+    #   mcp
+pymupdf==2.3
+    # via
+    #   crewai-tools
+    #   pymupdf-layout
+    #   pymupdf4llm
+pymupdf-layout==2.3
+    # via
+    #   pymupdf
+    #   pymupdf4llm
+pymupdf4llm==2.3
+    # via
+    #   pymupdf
+    #   pymupdf-layout
+pypdfium2==5.15.2
+    # via pdfplumber
+pyperclip==1.11.0
+    # via fastmcp-slim
+pytest==9.2.0
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   pytest-cov
+pytest-cov==7.1.0
+    # via agente-financeiro (pyproject.toml)
+python-dateutil==4.0.0
+    # via
+    #   lance-namespace-urllib3-client
+    #   pandas
+    #   pendulum
+python-docx==1.2.0
+    # via crewai-tools
+python-dotenv==1.2.4
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   crewai
+    #   crewai-cli
+    #   fastmcp-slim
+    #   mcpadapt
+    #   pydantic-settings
+python-multipart==0.0.37
+    # via
+    #   fastmcp-slim
+    #   mcp
+pytube==15.0.0
+    # via crewai-tools
+pywin32==312 ; sys_platform == 'win32'
+    # via
+    #   mcp
+    #   portalocker
+pywin32-ctypes==0.2.3 ; sys_platform == 'win32'
+    # via keyring
+pyyaml==6.0.5
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   cel-python
+    #   crewai
+    #   fastmcp-slim
+    #   huggingface-hub
+    #   jsonschema-path
+    #   pymupdf
+qdrant-client==1.14.3
+    # via crewai
+referencing==0.37.0
+    # via
+    #   jsonschema
+    #   jsonschema-path
+    #   jsonschema-specifications
+regex==2026.1.15
+    # via
+    #   crewai
+    #   tiktoken
+requests==2.34.2
+    # via
+    #   crewai-tools
+    #   google-auth
+    #   google-genai
+    #   instructor
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   tiktoken
+    #   youtube-transcript-api
+rich==14.3.4
+    # via
+    #   crewai-cli
+    #   crewai-core
+    #   cyclopts
+    #   fastmcp-slim
+    #   instructor
+    #   rich-rst
+    #   textual
+    #   typer
+rich-rst==2.2.0
+    # via cyclopts
+rpds-py==2026.9.1
+    # via
+    #   jsonschema
+    #   referencing
+ruff==0.17.8
+    # via agente-financeiro (pyproject.toml)
+scikit-learn==1.9.1 ; python_full_version < '3.12'
+    # via agente-financeiro (pyproject.toml)
+scikit-learn==1.10.0 ; python_full_version >= '3.12'
+    # via agente-financeiro (pyproject.toml)
+scipy==1.17.1 ; python_full_version < '3.12'
+    # via scikit-learn
+scipy==1.18.1 ; python_full_version >= '3.12'
+    # via scikit-learn
+secretstorage==3.5.0 ; sys_platform == 'linux'
+    # via keyring
+shellingham==1.5.4
+    # via typer
+sniffio==1.3.1
+    # via
+    #   google-genai
+    #   openai
+soupsieve==2.10 ; python_full_version < '3.11.5'
+    # via
+    #   beautifulsoup4
+    #   crewai-tools
+soupsieve==4.1.5 ; python_full_version >= '3.11.5'
+    # via
+    #   beautifulsoup4
+    #   crewai-tools
+sse-starlette==4.0.1
+    # via mcp
+starlette==1.10.0
+    # via
+    #   fastapi
+    #   fastmcp-slim
+    #   mcp
+    #   sse-starlette
+tabulate==0.10.0
+    # via pymupdf
+tenacity==9.1.4
+    # via
+    #   google-genai
+    #   instructor
+textual==8.2.8
+    # via crewai-cli
+threadpoolctl==3.8.0
+    # via scikit-learn
+tiktoken==0.12.0
+    # via crewai-tools
+tokenizers==0.23.3
+    # via crewai
+tomli==2.0.2
+    # via
+    #   crewai
+    #   crewai-cli
+    #   crewai-core
+tomli-w==1.1.0
+    # via
+    #   crewai
+    #   crewai-cli
+tqdm==4.70.2
+    # via
+    #   huggingface-hub
+    #   lancedb
+    #   openai
+truststore==0.10.5 ; sys_platform != 'emscripten'
+    # via
+    #   httpcore2
+    #   httpx2
+typer==0.29.4
+    # via instructor
+types-pyyaml==6.0.12.20261217
+    # via agente-financeiro (pyproject.toml)
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+    #   aiosqlite
+    #   anyio
+    #   beautifulsoup4
+    #   exceptiongroup
+    #   fastapi
+    #   fastmcp-slim
+    #   google-genai
+    #   grpcio
+    #   httpx2
+    #   huggingface-hub
+    #   lance-namespace-urllib3-client
+    #   mcp
+    #   mypy
+    #   openai
+    #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+    #   py-key-value-aio
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   python-docx
+    #   referencing
+    #   starlette
+    #   textual
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   mcp
+    #   pydantic
+    #   pydantic-settings
+tzdata==2026.6
+    # via
+    #   pandas
+    #   pendulum
+    #   python-dateutil
+uncalled-for==0.7.0
+    # via fastmcp-slim
+urllib3==2.8.1
+    # via
+    #   lance-namespace-urllib3-client
+    #   qdrant-client
+    #   requests
+uv==0.14.0
+    # via crewai-cli
+uvicorn==0.58.0
+    # via
+    #   agente-financeiro (pyproject.toml)
+    #   fastmcp-slim
+    #   mcp
+watchfiles==1.3.0
+    # via fastmcp-slim
+websockets==17.4
+    # via
+    #   fastmcp-slim
+    #   google-genai
+    #   mcp
+yarl==1.25.1
+    # via aiohttp
+youtube-transcript-api==1.2.6
+    # via crewai-tools
+zipp==4.1.2 ; python_full_version < '3.12'
+    # via importlib-metadata

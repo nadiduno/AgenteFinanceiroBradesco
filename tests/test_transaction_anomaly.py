@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
+from support import SyntheticDatabaseEnvironment
 
 from src.ml.transaction_anomaly import (
     NORMAL_PROTOTYPES,
@@ -26,6 +27,16 @@ from src.utils.db_gen import (
     format_currency_brl,
     generate_synthetic_data,
 )
+
+_DATABASE = SyntheticDatabaseEnvironment()
+
+
+def setUpModule():
+    _DATABASE.start()
+
+
+def tearDownModule():
+    _DATABASE.stop()
 
 
 class SyntheticDataTests(unittest.TestCase):
@@ -167,7 +178,7 @@ class SyntheticDataTests(unittest.TestCase):
 
 class TransactionAnomalyTests(unittest.TestCase):
     def test_text_risk_score_is_bounded_and_prototypes_are_nonempty(self):
-        pipeline = TransactionAnomalyPipeline()
+        TransactionAnomalyPipeline()
         vectors = np.eye(len(RISK_PROTOTYPES) + len(NORMAL_PROTOTYPES), dtype=np.float32)
         scores = _risk_scores(
             vectors,

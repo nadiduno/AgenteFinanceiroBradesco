@@ -3,6 +3,7 @@ import sqlite3
 import time
 from contextlib import closing
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -13,6 +14,7 @@ from sklearn.metrics import average_precision_score
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.preprocessing import StandardScaler
 
+from src.config import resolve_db_path
 
 LOGGER = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -48,9 +50,9 @@ NUMERIC_FEATURE_COLUMNS = (
 )
 
 
-def load_transactions(db_path=DEFAULT_DB_PATH):
+def load_transactions(db_path=None):
     """Lê apenas transações; rótulos são carregados à parte na avaliação."""
-    path = Path(db_path)
+    path = resolve_db_path(db_path)
     if not path.is_file():
         raise FileNotFoundError(f'Banco SQLite não encontrado: {path}')
 
@@ -80,7 +82,7 @@ def _client_history_features(transactions):
     ordered['timestamp'] = pd.to_datetime(ordered['data_hora'], errors='raise')
     ordered = ordered.sort_values(['timestamp', 'id'], kind='stable')
     features = np.zeros((len(ordered), len(NUMERIC_FEATURE_COLUMNS)), dtype=np.float64)
-    client_state = {}
+    client_state: dict[str, dict[str, Any]] = {}
 
     for row_index, row in enumerate(ordered.itertuples(index=False)):
         state = client_state.setdefault(
@@ -255,8 +257,8 @@ class TransactionAnomalyPipeline:
         ordered_indices = transactions.assign(
             timestamp=pd.to_datetime(transactions['data_hora'], errors='raise')
         ).sort_values(['timestamp', 'id'], kind='stable').index
-        client_sums = {}
-        client_counts = {}
+        client_sums: dict[str, Any] = {}
+        client_counts: dict[str, int] = {}
         result = np.zeros_like(embeddings)
         for index in ordered_indices:
             client_id = transactions.at[index, 'client_id']
@@ -367,7 +369,7 @@ def _select_audit_rows(
         )[:3],
     }
 
-    table = {}
+    table: dict[str, list[Any]] = {}
     for group, positions in group_positions.items():
         table[group] = []
         for position in positions:
@@ -415,18 +417,19 @@ def _local_feature_sensitivities(
                 feature_name,
                 float(original_scores[row_number] - perturbed_score),
             )
-            for feature_name, perturbed_score in zip(feature_names, perturbed_scores)
+            for feature_name, perturbed_score in zip(feature_names, perturbed_scores, strict=True)
         ]
         explanations.append(sorted(impacts, key=lambda item: item[1], reverse=True))
     return explanations
 
 
 def evaluate_scenarios(
-    db_path=DEFAULT_DB_PATH,
+    db_path=None,
     seeds=(42, 43, 44, 45, 46),
     include_audit_rows=False,
 ):
     """Avalia três cenários com split temporal; rótulos entram só após o scoring."""
+    db_path = resolve_db_path(db_path)
     transactions = load_transactions(db_path)
     train_mask, test_mask, cutoff = _split_by_time(transactions)
     if not seeds:
@@ -436,7 +439,7 @@ def evaluate_scenarios(
         transactions,
         train_mask,
     )
-    scenario_features = {
+    scenario_features: dict[str, tuple[Any, Any] | None] = {
         'somente_numericas': (structured_train, structured_test),
     }
     pipeline = TransactionAnomalyPipeline()
@@ -487,7 +490,7 @@ def evaluate_scenarios(
         scores_by_scenario[name] = scores
         detectors_by_scenario[name] = detectors
 
-    scenario_metadata = {
+    scenario_metadata: dict[str, dict[str, Any]] = {
         'somente_numericas': {},
         'numericas_mais_texto_hf': hf_metadata,
         'numericas_mais_texto_tfidf_compacto': {
@@ -510,7 +513,7 @@ def evaluate_scenarios(
             _ranking_metrics(labels_test, scores)
             for scores in repetitions
         ]
-        summary = {}
+        summary: dict[str, Any] = {}
         for metric in ('pr_auc', 'precision_at_100', 'ganho_sobre_acaso'):
             values = np.asarray([result[metric] for result in metrics], dtype=float)
             summary[metric] = float(values.mean())
@@ -533,12 +536,13 @@ def evaluate_scenarios(
         'cenarios': scenarios,
     }
     if include_audit_rows:
-        if scenario_features.get('numericas_mais_texto_hf') is None:
+        hf_features = scenario_features.get('numericas_mais_texto_hf')
+        if hf_features is None:
             raise RuntimeError('Auditoria detalhada requer embeddings Hugging Face.')
         primary_index = list(seeds).index(42) if 42 in seeds else 0
         numeric_scores = scores_by_scenario['somente_numericas'][primary_index]
         hf_scores = scores_by_scenario['numericas_mais_texto_hf'][primary_index]
-        hf_test = scenario_features['numericas_mais_texto_hf'][1]
+        hf_test = hf_features[1]
         audit_transactions = transactions.iloc[np.flatnonzero(test_mask)].reset_index(drop=True)
         audit_rows = _select_audit_rows(
             audit_transactions,
@@ -567,7 +571,7 @@ def evaluate_scenarios(
                 for index in range(compact_hf.shape[1] - 1)
             ],
         ]
-        reference_values = np.median(scenario_features['numericas_mais_texto_hf'][0], axis=0)
+        reference_values = np.median(hf_features[0], axis=0)
         explanations = _local_feature_sensitivities(
             detectors_by_scenario['numericas_mais_texto_hf'][primary_index],
             hf_test,
@@ -578,6 +582,7 @@ def evaluate_scenarios(
         explanation_by_id = dict(zip(
             [int(audit_transactions.iloc[position]['id']) for position in selected_positions],
             explanations,
+            strict=True,
         ))
         for group_rows in audit_rows.values():
             for row in group_rows:
@@ -586,9 +591,9 @@ def evaluate_scenarios(
     return result
 
 
-def audit_description_leakage(db_path=DEFAULT_DB_PATH, sample_size=6, seed=42):
+def audit_description_leakage(db_path=None, sample_size=6, seed=42):
     """Audita frases por grupo de rótulo sem expor o rótulo ao gerador/modelo."""
-    path = Path(db_path)
+    path = resolve_db_path(db_path)
     with closing(sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True)) as connection:
         rows = connection.execute(
             '''
