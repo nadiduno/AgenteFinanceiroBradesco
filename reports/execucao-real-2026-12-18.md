@@ -47,7 +47,7 @@ Registro estruturado: [`execucao-real-2026-12-18-tentativa-2.json`](execucao-rea
 
 ## Leitura das duas tentativas
 
-- As duas falhas são de capacidade do provedor (503 de alta demanda) ao longo de cerca de 20 minutos, não de configuração, chave, contexto ou prazo. O 504 não se repetiu em nenhuma das quatro chamadas concluídas.
+- As duas falhas são de capacidade do provedor (503 de alta demanda) ao longo de cerca de 20 minutos, não de configuração, chave, contexto ou prazo. O 504 não se repetiu em nenhuma das três chamadas concluídas (uma na tentativa 1, duas na tentativa 2).
 - O retry funcionou como projetado: recuperou uma chamada, respeitou as esperas e o teto e desistiu sem ultrapassar 8 chamadas.
 - O fluxo completo (crew + Redator + guardrails) ainda não foi exercitado com o provedor real; o ensaio offline com CrewAI e MCP reais cobre a integração.
 
