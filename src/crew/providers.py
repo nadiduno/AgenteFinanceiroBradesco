@@ -50,8 +50,14 @@ class LLMProvider(ABC):
     model: str
 
     @abstractmethod
-    def create_llm(self, timeout: float = 60, call_guard: CallGuard | None = None) -> Any:
-        """Cria o objeto LLM. `call_guard` roda antes de cada chamada nativa."""
+    def create_llm(
+        self, timeout: float = 60, call_guard: CallGuard | None = None, retry_transient: bool = False,
+    ) -> Any:
+        """Cria o objeto LLM. `call_guard` roda antes de cada chamada nativa.
+
+        `retry_transient` permite repetir erros transitórios do provedor (429/503),
+        sempre passando pelo guard.
+        """
 
 
 class GeminiProvider(LLMProvider):
@@ -86,7 +92,9 @@ class GeminiProvider(LLMProvider):
             max_output_tokens=settings.llm_max_output_tokens,
         )
 
-    def create_llm(self, timeout: float = 60, call_guard: CallGuard | None = None) -> Any:
+    def create_llm(
+        self, timeout: float = 60, call_guard: CallGuard | None = None, retry_transient: bool = False,
+    ) -> Any:
         from google.genai.types import HttpOptions, HttpRetryOptions, ThinkingConfig, ThinkingLevel
 
         from src.crew.llm import ReviewGeminiCompletion
@@ -111,7 +119,7 @@ class GeminiProvider(LLMProvider):
             },
         )
         if call_guard is not None:
-            llm.configure_call_guard(call_guard)
+            llm.configure_call_guard(call_guard, retry_transient=retry_transient)
         return llm
 
 
@@ -191,5 +199,7 @@ class FakeLLMProvider(LLMProvider):
         self.model = model
         self._responders = responders or [factual_writer_response]
 
-    def create_llm(self, timeout: float = 60, call_guard: CallGuard | None = None) -> FakeLLM:
+    def create_llm(
+        self, timeout: float = 60, call_guard: CallGuard | None = None, retry_transient: bool = False,
+    ) -> FakeLLM:
         return FakeLLM(self.model, list(self._responders), call_guard)

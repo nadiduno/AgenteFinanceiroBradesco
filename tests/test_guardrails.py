@@ -371,7 +371,7 @@ class GuardrailTests(unittest.TestCase):
         adapter.__enter__ = Mock(return_value=[])
         adapter.__exit__ = Mock(return_value=False)
         with (
-            patch.object(crew_main, '_prepare_model', return_value=llm),
+            patch.object(crew_main, '_prepare_model', return_value=llm) as prepare,
             patch.object(crew_main, 'create_numeric_ranking_tool') as tool,
             patch.object(crewai, 'Agent', side_effect=[analyst, scientist]) as agent,
             patch.object(crewai, 'Crew') as crew,
@@ -386,6 +386,7 @@ class GuardrailTests(unittest.TestCase):
             tool.return_value.run.return_value = json.dumps(self.ranking)
             report, _ = crew_main._run_real_report()
         self.assertEqual(report, self.report)
+        self.assertEqual(prepare.call_args.kwargs, {'retry_transient': True}, 'CLI repete 429/503 dentro do teto')
         crew.return_value.kickoff.assert_called_once()
         self.assertEqual(agent.call_count, 2, 'o Redator não é um agente ReAct')
         self.assertEqual(task.call_count, 2, 'o Redator não cria Task nem conversor output_pydantic')

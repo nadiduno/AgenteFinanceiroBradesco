@@ -5,7 +5,12 @@ from unittest.mock import AsyncMock, Mock, call, patch
 from crewai.llms.providers.gemini.completion import GeminiCompletion
 from google.genai.errors import APIError
 
-from src.crew.llm import ReviewGeminiCompletion, acall_with_backoff, call_with_backoff
+from src.crew.llm import (
+    ProviderConfigurationError,
+    ReviewGeminiCompletion,
+    acall_with_backoff,
+    call_with_backoff,
+)
 from src.crew.main import AGENTS_CONFIG, _prepare_model, _read_configuration
 
 
@@ -103,6 +108,73 @@ class LLMRetryTests(unittest.TestCase):
         self.assertFalse(llm.use_vertexai)
         for config in _read_configuration(AGENTS_CONFIG).values():
             self.assertEqual(config['max_retry_limit'], 0)
+
+
+class GuardedRetryTests(unittest.TestCase):
+    """No CLI, 429/503 são repetidos, mas cada tentativa passa pelo guard (teto por execução)."""
+
+    def llm(self, guard, retry_transient=True):
+        llm = ReviewGeminiCompletion.model_construct(model='simulado')
+        llm.configure_call_guard(guard, retry_transient=retry_transient)
+        return llm
+
+    def test_transient_errors_are_retried_through_the_guard(self):
+        guard = Mock()
+        with (
+            patch.object(GeminiCompletion, 'call', side_effect=[api_error(503), api_error(429), 'ok']) as native,
+            patch('src.crew.llm.time.sleep') as sleep,
+        ):
+            self.assertEqual(self.llm(guard).call('m'), 'ok')
+        self.assertEqual(native.call_count, 3)
+        self.assertEqual(guard.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(5), call(15)])
+
+    def test_guard_refusal_stops_retries_without_extra_native_call(self):
+        guard = Mock(side_effect=[None, None, RuntimeError('teto atingido')])
+        with (
+            patch.object(GeminiCompletion, 'call', side_effect=api_error(503)) as native,
+            patch('src.crew.llm.time.sleep'),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'teto atingido'):
+                self.llm(guard).call('m')
+        self.assertEqual(native.call_count, 2)
+
+    def test_configuration_errors_are_never_retried(self):
+        guard = Mock()
+        with (
+            patch.object(GeminiCompletion, 'call', side_effect=api_error(404)) as native,
+            patch('src.crew.llm.time.sleep') as sleep,
+        ):
+            with self.assertRaisesRegex(ProviderConfigurationError, 'LLM_MODEL'):
+                self.llm(guard).call('m')
+        native.assert_called_once()
+        sleep.assert_not_called()
+
+    def test_without_retry_flag_guarded_calls_are_single_attempt(self):
+        guard = Mock()
+        with (
+            patch.object(GeminiCompletion, 'call', side_effect=api_error(503)) as native,
+            patch('src.crew.llm.time.sleep') as sleep,
+        ):
+            with self.assertRaises(APIError):
+                self.llm(guard, retry_transient=False).call('m')
+        native.assert_called_once()
+        sleep.assert_not_called()
+
+
+class AsyncGuardedRetryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_async_transient_errors_are_retried_through_the_guard(self):
+        llm = ReviewGeminiCompletion.model_construct(model='simulado')
+        guard = Mock()
+        llm.configure_call_guard(guard, retry_transient=True)
+        with (
+            patch.object(GeminiCompletion, 'acall', AsyncMock(side_effect=[api_error(503), 'ok'])) as native,
+            patch('src.crew.llm.asyncio.sleep', AsyncMock()) as sleep,
+        ):
+            self.assertEqual(await llm.acall('m'), 'ok')
+        self.assertEqual(native.call_count, 2)
+        self.assertEqual(guard.call_count, 2)
+        sleep.assert_awaited_once_with(5)
 
 
 class AsyncLLMRetryTests(unittest.IsolatedAsyncioTestCase):

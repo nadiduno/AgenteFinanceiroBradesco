@@ -32,9 +32,9 @@ def _read_configuration(path):
     return config
 
 
-def _prepare_model(timeout=60, call_guard=None, provider: LLMProvider | None = None):
+def _prepare_model(timeout=60, call_guard=None, provider: LLMProvider | None = None, retry_transient=False):
     provider = provider or GeminiProvider.from_settings(load_settings())
-    return provider.create_llm(timeout=timeout, call_guard=call_guard)
+    return provider.create_llm(timeout=timeout, call_guard=call_guard, retry_transient=retry_transient)
 
 
 def compact_cases(ranking) -> list[dict]:
@@ -126,9 +126,10 @@ def _validate_llm_report(candidate, ranking):
 def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=None, provider=None):
     """Executa a crew real e registra uma linha JSON de observabilidade.
 
-    Toda chamada ao provedor passa por um guard com teto por execução
-    (LLM_MAX_CALLS_PER_RUN), sem retries automáticos; na API ele também
-    aplica a quota por minuto e o prazo da requisição.
+    Toda chamada ao provedor, inclusive retries, passa por um guard com teto
+    por execução (LLM_MAX_CALLS_PER_RUN). No CLI, HTTP 429/503 são repetidos
+    com espera de 5, 15 e 45 s; na API não há retry, e o guard também aplica
+    a quota por minuto e o prazo da requisição.
     """
     settings = load_settings()
     record = RunRecord(
@@ -159,7 +160,14 @@ def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=None, prov
 def _execute_real_report(top_n, db_path, call_guard, timeout, provider, settings, stats, created):
     api_mode = call_guard is not None
     guard = _budget_guard(settings.llm_max_calls_per_run, call_guard, stats)
-    llm = _prepare_model(timeout, guard, provider) if provider is not None else _prepare_model(timeout, guard)
+    if provider is not None:
+        llm = _prepare_model(timeout, guard, provider, retry_transient=not api_mode)
+    elif api_mode:
+        # Na API não há retry: valem o prazo da requisição e a quota por minuto.
+        llm = _prepare_model(timeout, guard)
+    else:
+        # No CLI, 429/503 são repetidos com espera, sempre dentro do teto por execução.
+        llm = _prepare_model(timeout, guard, retry_transient=True)
     created['llm'] = llm
     from crewai import Agent, Crew, Process, Task
     from crewai_tools.adapters.mcp_adapter import MCPServerAdapter

@@ -59,9 +59,16 @@ async def acall_with_backoff(operation: Callable[[], Awaitable[T]]) -> T:
 class ReviewGeminiCompletion(GeminiCompletion):
     _terminal_error: APIError | ProviderConfigurationError | None = PrivateAttr(default=None)
     _call_guard: Callable[[], None] | None = PrivateAttr(default=None)
+    _retry_transient: bool = PrivateAttr(default=False)
 
-    def configure_call_guard(self, guard: Callable[[], None]) -> None:
+    def configure_call_guard(self, guard: Callable[[], None], retry_transient: bool = False) -> None:
+        """Guard roda antes de cada chamada nativa, inclusive retries.
+
+        Com `retry_transient`, HTTP 429/503 são repetidos com espera de 5, 15 e
+        45 s; cada tentativa passa pelo guard e conta no teto de chamadas.
+        """
         self._call_guard = guard
+        self._retry_transient = retry_transient
 
     def call(
         self,
@@ -76,12 +83,15 @@ class ReviewGeminiCompletion(GeminiCompletion):
         if self._terminal_error is not None:
             raise self._terminal_error
         try:
-            if self._call_guard is not None:
-                self._call_guard()
-                return super().call(
-                    messages, tools, callbacks, available_functions,
-                    from_task, from_agent, response_model,
-                )
+            guard = self._call_guard
+            if guard is not None:
+                def guarded_call() -> Any:
+                    guard()
+                    return super(ReviewGeminiCompletion, self).call(
+                        messages, tools, callbacks, available_functions,
+                        from_task, from_agent, response_model,
+                    )
+                return call_with_backoff(guarded_call) if self._retry_transient else guarded_call()
             return call_with_backoff(
                 lambda: super(ReviewGeminiCompletion, self).call(
                     messages, tools, callbacks, available_functions,
@@ -105,12 +115,15 @@ class ReviewGeminiCompletion(GeminiCompletion):
         if self._terminal_error is not None:
             raise self._terminal_error
         try:
-            if self._call_guard is not None:
-                self._call_guard()
-                return await super().acall(
-                    messages, tools, callbacks, available_functions,
-                    from_task, from_agent, response_model,
-                )
+            guard = self._call_guard
+            if guard is not None:
+                async def guarded_acall() -> Any:
+                    guard()
+                    return await super(ReviewGeminiCompletion, self).acall(
+                        messages, tools, callbacks, available_functions,
+                        from_task, from_agent, response_model,
+                    )
+                return await (acall_with_backoff(guarded_acall) if self._retry_transient else guarded_acall())
             return await acall_with_backoff(
                 lambda: super(ReviewGeminiCompletion, self).acall(
                     messages, tools, callbacks, available_functions,
