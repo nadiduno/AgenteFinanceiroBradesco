@@ -150,11 +150,14 @@ Esses resultados são exploratórios: a base é sintética e o gerador foi ajust
 
 Não use este projeto para decisões financeiras reais ou para tratar qualquer transação como fraude confirmada.
 
-## Integração com Lovable
+## Deploy (Render + Vercel) e integração com Lovable
 
-A aplicação Lovable precisa alcançar uma **URL pública** da API, fornecida por uma hospedagem ou por um túnel de desenvolvimento. Configure `CORS_ORIGINS` com a origem exata do front-end e envie `X-API-Key` nas chamadas a `POST /analisar`.
+- **API no Render:** `render.yaml` (Blueprint, Docker, plano gratuito, health check em `/health`, deploy automático desligado). O workflow `deploy.yml` publica pelo deploy hook o commit exato que passou no CI e roda um smoke test na URL pública.
+- **Contrato:** [`docs/openapi.json`](docs/openapi.json), gerado por `python -m src.api.openapi_export` e protegido por um teste de contrato. Rode o comando de novo sempre que a API mudar.
+- **UI no Lovable/Vercel:** o prompt e o proxy estão em [`docs/lovable-prompt.md`](docs/lovable-prompt.md). O navegador chama uma Vercel Function, que adiciona `X-API-Key` no servidor: a `API_ACCESS_KEY` nunca vai para o bundle (nada de prefixo `VITE_`).
+- **Checklist do painel** (Blueprint, secrets do GitHub, Vercel, `CORS_ORIGINS`): [`docs/deploy.md`](docs/deploy.md).
 
-Não coloque `API_ACCESS_KEY` em código de front-end: uma chave embutida no navegador pode ser extraída. Para uma integração pública, use um backend/proxy sob seu controle para guardar a chave e encaminhar as chamadas. HTTPS, gestão de segredos e controles de acesso são responsabilidade do ambiente de hospedagem.
+O plano gratuito do Render dorme após 15 min sem tráfego e leva cerca de 1 min para acordar. HTTPS, gestão de segredos e controles de acesso são responsabilidade do ambiente de hospedagem.
 
 ## Estrutura do repositório
 
@@ -171,7 +174,8 @@ tests/          testes offline, avaliação (eval/) e ponta a ponta (e2e/)
 reports/        métricas versionadas (metrics.json)
 data/           base SQLite local, gerada e não versionada
 Dockerfile      imagem multi-stage da API
-.github/        CI: ruff, mypy, pytest com cobertura e build Docker
+render.yaml     Blueprint do Render (API)
+.github/        CI (ruff, mypy, pytest, build Docker + smoke) e deploy no Render
 ```
 
 ## Próximos passos

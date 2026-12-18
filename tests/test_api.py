@@ -55,6 +55,15 @@ class APITests(unittest.TestCase):
         self.assertEqual(response.json(), {'status': 'ok'})
         self.assertEqual(len(response.headers['X-Request-ID']), 32)
 
+    def test_health_exposes_deployed_commit_only_as_header(self):
+        self.assertNotIn('X-App-Version', self.client.get('/health').headers)
+        with TestClient(create_app(replace(self.settings, app_version='abc1234'))) as client:
+            response = client.get('/health')
+        self.assertEqual(response.json(), {'status': 'ok'})
+        self.assertEqual(response.headers['X-App-Version'], 'abc1234')
+        with patch.dict(os.environ, {'RENDER_GIT_COMMIT': ' def5678 '}), patch('src.config.ENV_FILE', None):
+            self.assertEqual(Settings.from_environment().app_version, 'def5678')
+
     def test_missing_wrong_and_gemini_keys_are_unauthorized(self):
         for headers in ({}, {'X-API-Key': 'incorreta'}, {'X-API-Key': 'gemini-simulada'}):
             with self.subTest(headers=headers):

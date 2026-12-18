@@ -72,23 +72,15 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test (/health e /analisar determinístico)
+      - name: Smoke test (/health, versão, 401 e /analisar determinístico)
         run: |
           API_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
           echo "::add-mask::$API_KEY"
-          docker run -d --name api -p 8000:10000 -e PORT=10000 -e API_ACCESS_KEY="$API_KEY" agente-financeiro:ci
-          for _ in $(seq 1 60); do
-            curl -fsS http://127.0.0.1:8000/health && break
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:8000/health
+          docker run -d --name api -p 8000:10000 -e PORT=10000 -e API_ACCESS_KEY="$API_KEY" \
+            -e RENDER_GIT_COMMIT="$GITHUB_SHA" agente-financeiro:ci
           test "$(docker inspect -f '{{.Config.User}}' agente-financeiro:ci)" = "app"
-          status="$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8000/analisar \
-            -H 'Content-Type: application/json' -d '{"top_n":1}')"
-          test "$status" = "401"
-          curl -fsS -X POST http://127.0.0.1:8000/analisar \
-            -H 'Content-Type: application/json' -H "X-API-Key: $API_KEY" -d '{"top_n":3}' \
-            | python3 -c 'import json,sys; r=json.load(sys.stdin); assert len(r["casos"])==3 and r["degradado"] is False; print("relatório ok")'
+          SMOKE_API_KEY="$API_KEY" python3 src/deploy_smoke.py \
+            --url http://127.0.0.1:8000 --commit "$GITHUB_SHA" --timeout 120 --interval 2
 
       - name: Logs do container
         if: always()

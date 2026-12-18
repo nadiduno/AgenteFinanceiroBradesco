@@ -1,18 +1,21 @@
 import asyncio
 import hmac
 import logging
+import os
 import threading
 import time
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -26,6 +29,19 @@ from src.observability import RunRecord, track_run
 from src.utils.db_gen import generate_synthetic_data
 
 LOGGER = logging.getLogger(__name__)
+
+API_TITLE = 'Agente Financeiro — priorização de anomalias (projeto educacional)'
+API_VERSION = '1.0.0'
+API_DESCRIPTION = (
+    'Projeto educacional (bootcamp DIO) com dados 100% sintéticos; não é produto oficial do Bradesco. '
+    'Prioriza transações para revisão humana: o ranking é numérico e determinístico, e o relatório '
+    'passa por guardrails antes de ser devolvido. Pontuações de anomalia não são probabilidades de fraude.'
+)
+VERSION_HEADER = 'X-App-Version'
+API_KEY_HEADER = APIKeyHeader(
+    name='X-API-Key', auto_error=False, scheme_name='ChaveDeAcesso',
+    description='Chave de acesso da API (API_ACCESS_KEY). Nunca envie do navegador: use um proxy no servidor.',
+)
 
 
 def configure_safe_logging():
@@ -53,8 +69,34 @@ def configure_safe_logging():
 class AnalysisInput(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
 
-    top_n: int = Field(default=10, ge=1, le=20)
-    use_llm: bool = False
+    top_n: int = Field(default=10, ge=1, le=20, description='Quantidade de casos priorizados (1 a 20).')
+    use_llm: bool = Field(
+        default=False,
+        description='Pede a narrativa gerada por LLM; recusado com 403 quando ALLOW_LLM=false no servidor.',
+    )
+
+
+class ErrorResponse(BaseModel):
+    detail: str = Field(description='Mensagem genérica; nunca repete a entrada nem detalhes internos.')
+    request_id: str = Field(description='Identificador da requisição, igual ao cabeçalho X-Request-ID.')
+
+
+class HealthResponse(BaseModel):
+    status: Literal['ok']
+
+
+ERROR_RESPONSES: dict[int | str, dict] = {
+    status: {'model': ErrorResponse, 'description': description}
+    for status, description in {
+        401: 'Chave ausente ou incorreta.',
+        403: 'Origem não permitida ou LLM desabilitado no servidor.',
+        422: 'Entrada inválida.',
+        429: 'Limite de chamadas ao LLM por minuto atingido.',
+        500: 'Erro interno genérico.',
+        503: 'Servidor sem chave de acesso configurada.',
+        504: 'Tempo limite da geração com LLM excedido.',
+    }.items()
+}
 
 
 @dataclass(frozen=True)
@@ -65,6 +107,8 @@ class Settings:
     db_path: Path
     max_calls_per_minute: int = 5
     timeout_seconds: float = 60
+    # Commit publicado (o Render define RENDER_GIT_COMMIT); exposto só como cabeçalho do /health.
+    app_version: str | None = None
 
     @classmethod
     def from_environment(cls):
@@ -80,6 +124,7 @@ class Settings:
             db_path=config.database_path,
             max_calls_per_minute=config.llm_max_calls_per_minute,
             timeout_seconds=config.llm_timeout_seconds,
+            app_version=os.environ.get('RENDER_GIT_COMMIT', '').strip() or None,
         )
 
 
@@ -130,7 +175,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise RuntimeError('Não foi possível inicializar a API.') from None
         yield
 
-    app = FastAPI(lifespan=lifespan, debug=False)
+    app = FastAPI(
+        lifespan=lifespan, debug=False,
+        title=API_TITLE, version=API_VERSION, description=API_DESCRIPTION,
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -183,8 +231,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             error.status_code, 'Não foi possível processar a solicitação.',
         ))
 
-    def authenticate(request: Request):
-        provided = request.headers.get('x-api-key', '')
+    def authenticate(provided: str | None = Security(API_KEY_HEADER)):
+        provided = provided or ''
         if not settings.api_access_key.strip():
             raise HTTPException(status_code=503)
         if not provided or not hmac.compare_digest(
@@ -192,11 +240,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ):
             raise HTTPException(status_code=401)
 
-    @app.get('/health')
+    @app.get('/health', response_model=HealthResponse, summary='Verificação de saúde (pública)')
     async def health():
-        return {'status': 'ok'}
+        headers = {VERSION_HEADER: settings.app_version} if settings.app_version else None
+        return JSONResponse({'status': 'ok'}, headers=headers)
 
-    @app.post('/analisar', response_model=ExecutiveReport, dependencies=[Depends(authenticate)])
+    @app.post(
+        '/analisar', response_model=ExecutiveReport, dependencies=[Depends(authenticate)],
+        responses=ERROR_RESPONSES, summary='Gera o relatório executivo do top-N',
+    )
     async def analyze(payload: AnalysisInput):
         if not payload.use_llm:
             return await run_in_threadpool(deterministic_report, payload.top_n, settings.db_path)
