@@ -283,3 +283,7 @@ Todos os números desta especificação vêm de dados gerados sinteticamente, de
 - `LLM_THINKING_LEVEL=low`, `LLM_MAX_OUTPUT_TOKENS=4096`, `LLM_MAX_CALLS_PER_RUN=8` (teto por execução, também no CLI, sem retries automáticos) e `LLM_MAX_CALLS_PER_MINUTE` com padrão 10. Falha ao interpretar a saída do Redator conta como tentativa rejeitada.
 - Streaming não foi adotado: não reduz o tempo de geração; a redução de saída e de thinking ataca a causa.
 - Ensaio offline (`tests/e2e/test_crew_rehearsal.py`): CrewAI e MCP reais com LLM fake — relatório fiel em 3 chamadas; teto de chamadas interrompe a execução.
+
+### Execução real autorizada (2026-12-18)
+
+- Uma execução com `gemini-3.8-flash`, thinking `low`, prazo de 120 s por chamada e teto de 8 chamadas: **HTTP 503 `UNAVAILABLE`** (alta demanda) na 2ª chamada, ainda na crew. Sem relatório e sem guardrails executados; 484 tokens, custo estimado US$ 0,0009, 103,8 s. O 504 não se repetiu na chamada concluída, mas a correção não está comprovada no fluxo completo. Registro em `reports/execucao-real-2026-12-18.md` e `.json`. Não repetir sem nova autorização.

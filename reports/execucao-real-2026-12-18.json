@@ -1,0 +1,22 @@
+{
+  "chamadas_llm": 2,
+  "custo_estimado_usd": 0.000897,
+  "degradado": false,
+  "erro": "ServerError",
+  "evento": "execucao_relatorio",
+  "guardrails": "nao_executado",
+  "http_status": 503,
+  "inicio_utc": "2026-12-18T17:11:36Z",
+  "latencia_ms": 103812.6,
+  "mensagem_provedor": "503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+  "modelo": "gemini-3.8-flash",
+  "modo": "llm",
+  "provedor": "gemini",
+  "request_id": "cli",
+  "status": "erro",
+  "tentativas_redator": 0,
+  "tokens_entrada": 306,
+  "tokens_saida": 178,
+  "tokens_total": 484,
+  "top_n": 10
+}
