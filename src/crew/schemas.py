@@ -35,3 +35,10 @@ class ExecutiveReport(StrictReportModel):
     recomendacoes: list[NonEmptyText] = Field(min_length=1)
     limitacoes: list[NonEmptyText] = Field(min_length=1)
     degradado: bool = False
+
+
+class WriterNarrative(StrictReportModel):
+    """Única parte gerada pelo LLM: os casos vêm do ranking, montados pelo código."""
+
+    recomendacoes: list[NonEmptyText] = Field(min_length=1, max_length=5)
+    limitacoes: list[NonEmptyText] = Field(min_length=1, max_length=5)

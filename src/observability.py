@@ -34,6 +34,7 @@ class RunRecord:
     custo_estimado_usd: float | None = None
     guardrails: str = 'nao_executado'
     tentativas_redator: int = 0
+    chamadas_llm: int = 0
     degradado: bool = False
     status: str = 'sucesso'
     erro: str | None = None

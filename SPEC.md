@@ -264,3 +264,22 @@ Todos os números desta especificação vêm de dados gerados sinteticamente, de
 - [x] Testes usam base sintética temporária (semente 42); a suíte passa sem `data/transacoes.db`. Teste e2e sobe Uvicorn real e chama `/health` e `/analisar`.
 - [x] `Dockerfile` multi-stage, usuário não-root, base gerada no build, `uvicorn` em `$PORT`. `.github/workflows/ci.yml`: ruff, mypy, pytest com cobertura mínima de 87% e build + smoke test da imagem.
 - Verificação local: 127 testes aprovados (pytest e unittest), cobertura 89,7% (linha de base 87%), ruff e mypy sem apontamentos. Docker não está instalado na máquina local; o build da imagem é verificado só no CI.
+
+## 14. Case de entrevista — Fase 2: orquestrador real
+
+### Diagnóstico do HTTP 504 (offline, sem chamar o provedor)
+
+- **Prazo do servidor:** `HttpOptions(timeout=60000)` faz o SDK `google-genai` enviar `X-Server-Timeout: 60`; o servidor devolve 504 `DEADLINE_EXCEEDED` quando uma chamada passa de 60 s.
+- **Thinking:** para Gemini ≥ 2.5 o CrewAI liga `ThinkingConfig(include_thoughts=True)` no nível padrão do modelo (`medium` no `gemini-3.8-flash`). Pela documentação oficial, tokens de thinking contam em `max_output_tokens`.
+- **Saídas longas:** o Cientista era instruído a reproduzir o JSON completo do top-10 (~9,7 mil caracteres) e o Redator a reproduzir ~6,4 mil caracteres (~2,1 mil tokens) de resumos canônicos, acima de `max_output_tokens=2048`.
+- **Contexto redundante:** o Redator recebia 17,8 mil caracteres (dados da tool, formato pronto e schema).
+- **Chamadas:** com `max_iter=2`, o CrewAI faz até três chamadas por agente; o limite da API (5/min) era menor que uma execução completa.
+- **Modelo:** `gemini-3.8-flash` confirmado como estável na documentação oficial (2026-12-18); aceita `thinking_level` low/medium/high.
+
+### Mudanças
+
+- O LLM gera apenas a narrativa (`WriterNarrative`: recomendações e limitações, 1–5 cada); os casos são montados pelo código a partir do ranking e o relatório inteiro continua validado pelos guardrails. Contexto do Redator: top-k compacto (~4 mil caracteres), sem descrição livre e sem schema.
+- O Redator é uma chamada direta ao LLM (sem loop ReAct): no máximo duas, contando a correção. O Cientista devolve só os IDs; o Analista, um resumo de até cinco linhas.
+- `LLM_THINKING_LEVEL=low`, `LLM_MAX_OUTPUT_TOKENS=4096`, `LLM_MAX_CALLS_PER_RUN=8` (teto por execução, também no CLI, sem retries automáticos) e `LLM_MAX_CALLS_PER_MINUTE` com padrão 10. Falha ao interpretar a saída do Redator conta como tentativa rejeitada.
+- Streaming não foi adotado: não reduz o tempo de geração; a redução de saída e de thinking ataca a causa.
+- Ensaio offline (`tests/e2e/test_crew_rehearsal.py`): CrewAI e MCP reais com LLM fake — relatório fiel em 3 chamadas; teto de chamadas interrompe a execução.

@@ -374,16 +374,19 @@ print('API deterministica sem torch/transformers: aprovada.')
 
         ranking = _get_numeric_top_ten(self.db_path, 1)
         report = deterministic_report(1, self.db_path)
-        analyst, scientist, writer = Mock(), Mock(), Mock()
-        writer.execute_task.return_value = json.dumps(report)
+        analyst, scientist = Mock(), Mock()
+        llm = Mock()
+        llm.call.return_value = json.dumps(
+            {'recomendacoes': report['recomendacoes'], 'limitacoes': report['limitacoes']}, ensure_ascii=False,
+        )
         adapter = Mock()
         adapter.__enter__ = Mock(return_value=[])
         adapter.__exit__ = Mock(return_value=False)
         guard = Mock()
         with (
-            patch.object(crew_main, '_prepare_model', return_value=Mock()) as prepare,
+            patch.object(crew_main, '_prepare_model', return_value=llm) as prepare,
             patch.object(crew_main, 'create_numeric_ranking_tool') as tool,
-            patch.object(crewai, 'Agent', side_effect=[analyst, scientist, writer]),
+            patch.object(crewai, 'Agent', side_effect=[analyst, scientist]),
             patch.object(crewai, 'Crew') as crew,
             patch.object(crewai, 'Task', side_effect=lambda **kwargs: Mock(**kwargs)) as task,
             patch.object(mcp_adapter, 'MCPServerAdapter', return_value=adapter) as mcp,
@@ -394,11 +397,18 @@ print('API deterministica sem torch/transformers: aprovada.')
             )
         self.assertEqual(actual, report)
         self.assertEqual(audit['ids_verificados'], 1)
-        prepare.assert_called_once_with(2, guard)
+        prepare.assert_called_once()
+        timeout, composed_guard = prepare.call_args.args
+        self.assertEqual(timeout, 2)
+        composed_guard()
+        guard.assert_called_once_with()
         tool.assert_called_once_with(self.db_path, 1)
         crew.return_value.kickoff.assert_called_once()
-        self.assertEqual(writer.execute_task.call_count, 1)
-        self.assertIn('Inclua os 1 casos', task.call_args.kwargs['description'])
+        self.assertEqual(llm.call.call_count, 1)
+        system_prompt = llm.call.call_args.args[0][0]['content']
+        self.assertIn('top-1 ', system_prompt)
+        self.assertNotIn('top-10', system_prompt)
+        self.assertIn('no máximo 1 registros', task.call_args_list[0].kwargs['config']['description'])
         self.assertEqual(
             mcp.call_args.args[0].env['DATABASE_URL'],
             f'sqlite:///{self.db_path.resolve()}',

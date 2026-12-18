@@ -20,7 +20,10 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(config.allow_llm)
         self.assertFalse(config.use_text_features)
         self.assertEqual(config.cors_origins, ())
-        self.assertEqual(config.llm_max_calls_per_minute, 5)
+        self.assertEqual(config.llm_max_calls_per_minute, 10)
+        self.assertEqual(config.llm_max_calls_per_run, 8)
+        self.assertGreaterEqual(config.llm_max_calls_per_minute, config.llm_max_calls_per_run)
+        self.assertEqual((config.llm_thinking_level, config.llm_max_output_tokens), ('low', 4096))
         self.assertEqual(config.llm_timeout_seconds, 60)
         self.assertEqual(config.database_path, (PROJECT_ROOT / 'data' / 'transacoes.db').resolve())
         self.assertIsNone(config.llm_price_input_per_mtok)
@@ -58,6 +61,7 @@ class SettingsTests(unittest.TestCase):
             {'LLM_TIMEOUT_SECONDS': 'inf'}, {'LLM_TIMEOUT_SECONDS': '301'},
             {'LLM_MAX_CALLS_PER_MINUTE': '-1'}, {'LLM_PRICE_INPUT_PER_MTOK': '-0.1'},
             {'DATABASE_URL': 'sqlite:///'}, {'CORS_ORIGINS': '"https://a.example"'},
+            {'LLM_THINKING_LEVEL': 'off'}, {'LLM_MAX_OUTPUT_TOKENS': '100'}, {'LLM_MAX_CALLS_PER_RUN': '0'},
         ):
             with self.subTest(values=values), self.assertRaises(ValidationError):
                 settings(**values)

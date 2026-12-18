@@ -57,9 +57,13 @@ class LLMProvider(ABC):
 class GeminiProvider(LLMProvider):
     name = 'gemini'
 
-    def __init__(self, model: str, api_key: SecretStr):
+    def __init__(
+        self, model: str, api_key: SecretStr, thinking_level: str = 'low', max_output_tokens: int = 4096,
+    ):
         self.model = model
         self._api_key = api_key
+        self.thinking_level = thinking_level
+        self.max_output_tokens = max_output_tokens
 
     @classmethod
     def from_settings(cls, settings: AppSettings) -> 'GeminiProvider':
@@ -76,10 +80,14 @@ class GeminiProvider(LLMProvider):
             )
         if not model_name.startswith('gemini/'):
             raise RuntimeError('LLM_MODEL deve usar o prefixo gemini/ nesta integração; use --dry-run.')
-        return cls(model_name.removeprefix('gemini/'), settings.gemini_api_key)
+        return cls(
+            model_name.removeprefix('gemini/'), settings.gemini_api_key,
+            thinking_level=settings.llm_thinking_level,
+            max_output_tokens=settings.llm_max_output_tokens,
+        )
 
     def create_llm(self, timeout: float = 60, call_guard: CallGuard | None = None) -> Any:
-        from google.genai.types import HttpOptions, HttpRetryOptions
+        from google.genai.types import HttpOptions, HttpRetryOptions, ThinkingConfig, ThinkingLevel
 
         from src.crew.llm import ReviewGeminiCompletion
 
@@ -87,10 +95,15 @@ class GeminiProvider(LLMProvider):
             model=self.model,
             api_key=self._api_key.get_secret_value(),
             temperature=0.1,
-            max_output_tokens=2048,
+            max_output_tokens=self.max_output_tokens,
+            # Sem isso o CrewAI liga thinking com include_thoughts=True (nível padrão medium).
+            thinking_config=ThinkingConfig(
+                thinking_level=ThinkingLevel(self.thinking_level.upper()), include_thoughts=False,
+            ),
             timeout=timeout,
             use_vertexai=False,
             client_params={
+                # O SDK envia este prazo também como X-Server-Timeout: acima dele o servidor responde 504.
                 'http_options': HttpOptions(
                     timeout=int(timeout * 1000),
                     retry_options=HttpRetryOptions(attempts=1),
@@ -113,13 +126,24 @@ def _message_text(messages: str | list[dict[str, Any]]) -> str:
     return '\n'.join(str(message.get('content', '')) for message in messages)
 
 
+FAITHFUL_NARRATIVE = {
+    'recomendacoes': [
+        'Revisar manualmente os casos pela posição no ranking, sem tratar a ordem como decisão automática.',
+        'Conferir primeiro os sinais de dispositivo novo e conta de destino recente.',
+    ],
+    'limitacoes': [
+        'O score é heurístico e representa somente uma posição relativa no ranking.',
+    ],
+}
+
+
 def factual_writer_response(messages: str | list[dict[str, Any]]) -> str:
-    """Resposta fiel: devolve o formato factual obrigatório recebido no contexto."""
-    if isinstance(messages, str):
-        context = json.loads(messages)
-    else:
-        context = json.loads(messages[-1]['content'])
-    return json.dumps(context['formato_factual_obrigatorio'], ensure_ascii=False)
+    """Resposta fiel do Redator: narrativa geral, sem fatos, dado um contexto válido."""
+    raw_context = messages if isinstance(messages, str) else messages[-1]['content']
+    context = json.loads(raw_context)
+    if not context.get('casos_top_k'):
+        raise ValueError('Contexto do Redator sem casos_top_k.')
+    return json.dumps(FAITHFUL_NARRATIVE, ensure_ascii=False)
 
 
 @dataclass
