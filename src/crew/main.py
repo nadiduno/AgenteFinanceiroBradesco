@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 
 import yaml
@@ -8,9 +9,10 @@ import yaml
 from src.config import PROJECT_ROOT, load_settings, resolve_db_path
 from src.crew.guardrails import REQUEST_ID, generate_validated_report, validate_report
 from src.crew.providers import GeminiProvider, LLMProvider, read_token_usage
-from src.crew.schemas import ExecutiveReport
+from src.crew.schemas import ExecutiveReport, WriterNarrative  # noqa: F401 - ExecutiveReport reexportado
 from src.crew.tools import (
     _get_numeric_top_ten,
+    _report_factors,
     build_deterministic_report,
     create_numeric_ranking_tool,
     verify_report_sources,
@@ -35,12 +37,32 @@ def _prepare_model(timeout=60, call_guard=None, provider: LLMProvider | None = N
     return provider.create_llm(timeout=timeout, call_guard=call_guard)
 
 
+def compact_cases(ranking) -> list[dict]:
+    """Top-k enxuto para o Redator: só campos estruturados, sem descrição livre."""
+    return [
+        {
+            'posicao': row['posicao'],
+            'id_transacao': row['id_transacao'],
+            'tipo': row['tipo'],
+            'canal': row['canal'],
+            'categoria': row['categoria'],
+            'cidade': row['cidade'],
+            'data_hora': row['data_hora'],
+            'valor': row['valor_formatado'],
+            'valor_vs_mediana_cliente': row['valor_vs_mediana_cliente'],
+            'fatores': [
+                {'nome': factor['nome'], 'valor': factor['valor']} for factor in _report_factors(row)
+            ],
+        }
+        for row in ranking
+    ]
+
+
 def build_writer_context(ranking) -> str:
-    """Contexto do Redator: dados da tool, formato factual obrigatório e schema."""
+    """Contexto do Redator: o top-k compacto e o formato exato da resposta."""
     return json.dumps({
-        'dados_tool': ranking,
-        'formato_factual_obrigatorio': build_deterministic_report(ranking),
-        'schema': ExecutiveReport.model_json_schema(),
+        'casos_top_k': compact_cases(ranking),
+        'formato_resposta': {'recomendacoes': ['<texto geral>'], 'limitacoes': ['<texto geral>']},
     }, ensure_ascii=False)
 
 
@@ -48,9 +70,48 @@ def build_writer_description(base_description: str, error_message: str | None) -
     if error_message is None:
         return base_description
     return base_description + (
-        '\nA saída anterior foi rejeitada. Corrija somente o relatório '
+        '\nA saída anterior foi rejeitada. Corrija somente o JSON '
         f'conforme este erro de validação:\n{error_message}'
     )
+
+
+def build_writer_messages(writer_config: dict, description: str, context: str) -> list[dict[str, str]]:
+    persona = (
+        f"Papel: {writer_config['role']}\nObjetivo: {writer_config['goal']}\n"
+        f"Contexto: {writer_config['backstory']}"
+    )
+    return [
+        {'role': 'system', 'content': f'{persona}\n\nTarefa:\n{description}'},
+        {'role': 'user', 'content': context},
+    ]
+
+
+_FENCE = re.compile(r'^\s*```(?:json)?\s*|\s*```\s*$', re.IGNORECASE)
+
+
+def assemble_report(raw_output, ranking) -> dict:
+    """Une a narrativa do LLM aos casos determinísticos; rejeita qualquer outro conteúdo."""
+    if not isinstance(raw_output, str):
+        raise ValueError('O Redator deve retornar um texto JSON.')
+    narrative = WriterNarrative.model_validate_json(_FENCE.sub('', raw_output))
+    report = build_deterministic_report(ranking)
+    report['recomendacoes'] = list(narrative.recomendacoes)
+    report['limitacoes'] = list(narrative.limitacoes)
+    return report
+
+
+class CallBudgetExceeded(RuntimeError):
+    """A execução atingiu LLM_MAX_CALLS_PER_RUN chamadas ao provedor."""
+
+
+def _budget_guard(limit: int, external_guard, stats: dict):
+    def guard():
+        if stats.get('chamadas', 0) >= limit:
+            raise CallBudgetExceeded('Limite de chamadas ao LLM por execução atingido.')
+        if external_guard is not None:
+            external_guard()
+        stats['chamadas'] = stats.get('chamadas', 0) + 1
+    return guard
 
 
 def _string_attribute(value, name, default):
@@ -62,8 +123,13 @@ def _validate_llm_report(candidate, ranking):
     return validate_report(candidate, ranking)[0]
 
 
-def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=60, provider=None):
-    """Executa a crew real e registra uma linha JSON de observabilidade."""
+def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=None, provider=None):
+    """Executa a crew real e registra uma linha JSON de observabilidade.
+
+    Toda chamada ao provedor passa por um guard com teto por execução
+    (LLM_MAX_CALLS_PER_RUN), sem retries automáticos; na API ele também
+    aplica a quota por minuto e o prazo da requisição.
+    """
     settings = load_settings()
     record = RunRecord(
         request_id=REQUEST_ID.get(), modo='llm',
@@ -75,9 +141,13 @@ def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=60, provid
     created: dict = {}
     with track_run(record):
         try:
-            return _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, created)
+            return _execute_real_report(
+                top_n, db_path, call_guard, timeout or settings.llm_timeout_seconds,
+                provider, settings, stats, created,
+            )
         finally:
             record.apply_guardrails(stats)
+            record.chamadas_llm = stats.get('chamadas', 0)
             if 'llm' in created:
                 record.modelo = _string_attribute(created['llm'], 'model', record.modelo)
                 record.apply_usage(
@@ -86,14 +156,10 @@ def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=60, provid
                 )
 
 
-def _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, created):
+def _execute_real_report(top_n, db_path, call_guard, timeout, provider, settings, stats, created):
     api_mode = call_guard is not None
-    if provider is not None:
-        llm = _prepare_model(timeout, call_guard, provider)
-    elif api_mode:
-        llm = _prepare_model(timeout, call_guard)
-    else:
-        llm = _prepare_model()
+    guard = _budget_guard(settings.llm_max_calls_per_run, call_guard, stats)
+    llm = _prepare_model(timeout, guard, provider) if provider is not None else _prepare_model(timeout, guard)
     created['llm'] = llm
     from crewai import Agent, Crew, Process, Task
     from crewai_tools.adapters.mcp_adapter import MCPServerAdapter
@@ -140,11 +206,6 @@ def _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, c
             tools=[ranking_tool],
             verbose=False,
         )
-        writer = Agent(
-            config=agents_config['redator_executivo'],
-            llm=llm,
-            verbose=False,
-        )
         # description/expected_output vêm de `config`.
         sql_task = Task(config=tasks_config['consulta_sql'], agent=analyst)  # type: ignore[call-arg]
         numeric_task = Task(  # type: ignore[call-arg]
@@ -153,37 +214,33 @@ def _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, c
             context=[sql_task],
         )
         crew = Crew(
-            agents=[analyst, scientist, writer],
+            agents=[analyst, scientist],
             tasks=[sql_task, numeric_task],
             process=Process.sequential,
             verbose=False,
-            max_rpm=5,
+            max_rpm=settings.llm_max_calls_per_minute,
             memory=False,
         )
         crew.kickoff()
-        writer_context = build_writer_context(ranking)
 
-        def generate(error_message):
-            stats['tentativas'] = stats.get('tentativas', 0) + 1
-            description = build_writer_description(
-                tasks_config['relatorio_executivo']['description'], error_message,
-            )
-            # JSON bruto evita retries ocultos do conversor output_pydantic.
-            task = Task(
-                description=description,
-                expected_output=tasks_config['relatorio_executivo']['expected_output'],
-                agent=writer,
-            )
-            return writer.execute_task(task, context=writer_context)
+    # O Redator é uma chamada direta ao LLM (sem loop ReAct): no máximo duas, com a correção.
+    writer_context = build_writer_context(ranking)
+    writer_task = tasks_config['relatorio_executivo']
 
-        if api_mode:
-            report, _ = generate_validated_report(generate, ranking, db_path, top_n)
-            audit = verify_report_sources(report, ranking, db_path, top_n)
-        else:
-            report, _ = generate_validated_report(generate, ranking)
-            audit = verify_report_sources(report, ranking)
-        stats['resultado'] = guardrail_outcome(report, stats.get('tentativas', 0))
-        return report, audit
+    def generate(error_message):
+        stats['tentativas'] = stats.get('tentativas', 0) + 1
+        description = build_writer_description(writer_task['description'], error_message)
+        raw_output = llm.call(build_writer_messages(agents_config['redator_executivo'], description, writer_context))
+        return assemble_report(raw_output, ranking)
+
+    if api_mode:
+        report, _ = generate_validated_report(generate, ranking, db_path, top_n)
+        audit = verify_report_sources(report, ranking, db_path, top_n)
+    else:
+        report, _ = generate_validated_report(generate, ranking)
+        audit = verify_report_sources(report, ranking)
+    stats['resultado'] = guardrail_outcome(report, stats.get('tentativas', 0))
+    return report, audit
 
 
 def main(argv=None):

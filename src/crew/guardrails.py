@@ -154,8 +154,9 @@ def generate_validated_report(
 ):
     error_message = None
     for attempt in range(2):
-        candidate = generate(error_message)
         try:
+            # Falha ao interpretar a saída do LLM também é rejeição; erros do provedor não são ValueError.
+            candidate = generate(error_message)
             report, audit = validate_report(candidate, ranking, db_path, top_n)
             report['degradado'] = False
             return report, audit

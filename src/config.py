@@ -8,7 +8,7 @@ e nunca aparecem em `repr`, logs ou mensagens de erro.
 import json
 import math
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -55,8 +55,13 @@ class AppSettings(BaseSettings):
     allow_llm: bool = False
     use_text_features: bool = False
     cors_origins: Annotated[tuple[str, ...], NoDecode] = ()
-    llm_max_calls_per_minute: int = Field(default=5, ge=1)
+    # Uma execução completa faz até LLM_MAX_CALLS_PER_RUN chamadas; o limite por minuto precisa comportá-la.
+    llm_max_calls_per_minute: int = Field(default=10, ge=1)
+    llm_max_calls_per_run: int = Field(default=8, ge=1, le=50)
     llm_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    # O Gemini 3.8 Flash aceita low/medium/high; tokens de thinking contam em max_output_tokens.
+    llm_thinking_level: Literal['minimal', 'low', 'medium', 'high'] = 'low'
+    llm_max_output_tokens: int = Field(default=4096, ge=256, le=65536)
     # Preços por milhão de tokens para estimar custo nos logs; sem valor, o custo fica nulo.
     llm_price_input_per_mtok: float | None = Field(default=None, ge=0)
     llm_price_output_per_mtok: float | None = Field(default=None, ge=0)
@@ -65,6 +70,11 @@ class AppSettings(BaseSettings):
     @classmethod
     def _parse_bool(cls, value: Any) -> Any:
         return _strict_bool(value)
+
+    @field_validator('llm_thinking_level', mode='before')
+    @classmethod
+    def _normalize_thinking(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator('llm_price_input_per_mtok', 'llm_price_output_per_mtok', mode='before')
     @classmethod

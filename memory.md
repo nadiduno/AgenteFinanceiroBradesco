@@ -4,13 +4,14 @@
 
 - **Nome:** DataScience.
 - **Projeto:** AgenteFinanceiroBradesco.
-- **Estado:** Plano "case de entrevista" (4 fases, uma branch/PR cada) iniciado em 2026-12-18. Fase 1 (qualidade, configuração, provedor LLM, observabilidade, avaliação ML/GenAI, Docker e CI) implementada na branch `feat/fase-1-qualidade-ci`; aguardando revisão do PR. Execução real do LLM continua sem relatório (último resultado HTTP 504).
+- **Estado:** Fase 1 mesclada (PR #2). Fase 2 na branch `feat/fase-2-orquestrador-real`: 504 diagnosticado (X-Server-Timeout = timeout do cliente, thinking medium, saídas que recopiavam JSON) e fluxo enxugado (LLM só narrativa, teto de 8 chamadas). Execução real autorizada em 2026-12-18: HTTP 503 de alta demanda na 2ª chamada, sem relatório. Nova tentativa exige autorização.
 - **Configuração:** `.env` local ignorado e preservado; nenhuma chave foi exibida. Não chamar novamente nem mudar modelo sem nova autorização explícita.
 - **Arquivos:** `src/api/app.py`, `tests/test_api.py`, `requirements-hf.txt`, `.env.example`, `README.md`, `SPEC.md`, módulos `src/crew/` e SQLite local ignorado pelo Git.
 - **Decisões:** Dados sintéticos em SQLite; rótulos isolados para avaliação. API sem LLM por padrão; opt-in duplo, quota por chamada/processo, sem retry HTTP na API e timeout cooperativo. CLI continua top-10; guardrails parametrizados exigem a quantidade exata solicitada. HF opcional, sem torch/transformers na lista padrão.
 
 ## Próximo passo
 
+- Decidir com o usuário: nova tentativa (mesma config, retry 503/429 dentro do teto, ou `gemini-3.6-flash`) ou seguir para a Fase 3 com a falha documentada.
 - Revisar o PR da Fase 1. Depois: Fase 2 (diagnosticar o 504 e uma única execução real com autorização), Fase 3 (Render + Vercel), Fase 4 (README como estudo de caso).
 - Fase 6 pronta para execução local com `python -m uvicorn src.api.app:app`. Sem chave de API, análise retorna 503; saúde continua pública.
 - Limites: quota por processo e geração inicial com um worker; thread/HTTP em curso pode continuar após 504, mas não iniciar novas chamadas.
@@ -20,6 +21,7 @@
 
 ## Log de sessões
 
+- 2026-12-18: Fase 2 — diagnóstico offline do 504, refatoração do Redator para narrativa com casos determinísticos, thinking low, teto de chamadas, ensaio CrewAI+MCP reais com LLM fake (136 testes, 90,2%). Execução real única autorizada: 503 UNAVAILABLE na 2ª chamada; registrada em reports/ sem chaves.
 - 2026-12-18: ambiente recriado (`uv venv --python 3.11`, CPython 3.11.18) e `data/transacoes.db` gerado com autorização (semente 42; dry-run reproduz o README). Linha de base: 90 testes OK; 9 dependiam da base local. Fase 1 implementada: pyproject + locks, pydantic-settings, LLMProvider (Gemini/fake), log JSON por execução, `src.ml.evaluate` + model card, `tests/eval`, `tests/e2e`, Dockerfile e CI. 127 testes OK, cobertura 89,7% (meta 87%), ruff/mypy limpos. Docker indisponível localmente. Nenhuma chamada ao provedor.
 - 2026-11-08: usuário solicitou inventário das alterações pendentes e branch exclusiva. `git status`/`diff --stat` conferidos: dez arquivos rastreados modificados e API/testes/extras HF novos, todos relacionados à Fase 6. Criada `fase-6` a partir do checkpoint de encerramento da Fase 5, sem conflito e sem reverter alterações. Integração conferida; corrigido timeout encapsulado/suprimido pela crew para manter 504, sem sucesso após expirar. Adicionados testes de saída inválida sem detalhes internos e subprocesso com imports torch/transformers bloqueados. 24 testes da API aprovados; suíte final: 90 testes em 91,468 s. Compilação, pip check e diff aprovados. Nenhuma chamada ao provedor, instalação, edição do .env, alteração do banco original ou push. SPEC atualizada; commit na branch e parada solicitados.
 

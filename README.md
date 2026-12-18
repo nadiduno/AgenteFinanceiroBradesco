@@ -16,7 +16,7 @@ flowchart LR
     GUARD --> API[FastAPI<br/>modo determinístico padrão]
 ```
 
-O relatório é uma ajuda à revisão, não uma decisão automatizada. Quando o LLM está habilitado, sua saída ainda precisa passar pela validação; uma falha resulta em uma nova tentativa e, se necessário, no relatório determinístico degradado.
+Os casos do relatório (IDs, posições, valores, datas, cidades e fatores) são montados pelo código a partir do ranking; o LLM escreve apenas a narrativa geral (recomendações e limitações), que passa pelos mesmos guardrails. O relatório é uma ajuda à revisão, não uma decisão automatizada. Quando o LLM está habilitado, sua saída ainda precisa passar pela validação; uma falha resulta em uma nova tentativa e, se necessário, no relatório determinístico degradado.
 
 ## Requisitos
 
@@ -116,8 +116,11 @@ python -m pip install -r requirements-hf.txt
 | `ALLOW_LLM` | Permite opt-in de chamadas ao LLM pela API | `false`; requer também `use_llm=true` na requisição para habilitar. |
 | `GEMINI_API_KEY` | Credencial do provedor Gemini | Necessária somente para execução real com o provedor; nunca publique. |
 | `LLM_MODEL` | Modelo configurado para a integração | Necessário somente com LLM habilitado; disponibilidade e geração real dependem do provedor. |
-| `LLM_MAX_CALLS_PER_MINUTE` | Limite de chamadas LLM por processo | Padrão `5`; não é um limite global entre múltiplas réplicas. |
-| `LLM_TIMEOUT_SECONDS` | Prazo da execução LLM | Padrão `60` segundos; valor máximo `300`. |
+| `LLM_MAX_CALLS_PER_MINUTE` | Limite de chamadas LLM por processo | Padrão `10` (comporta uma execução completa); não é um limite global entre múltiplas réplicas. |
+| `LLM_MAX_CALLS_PER_RUN` | Teto de chamadas ao provedor por execução do relatório | Padrão `8`; atingido o teto, a execução é interrompida. Não há retries automáticos. |
+| `LLM_THINKING_LEVEL` | Nível de raciocínio do Gemini (`minimal`, `low`, `medium`, `high`) | Padrão `low`; tokens de thinking contam em `max_output_tokens`. |
+| `LLM_MAX_OUTPUT_TOKENS` | Limite de tokens de saída por chamada (inclui thinking) | Padrão `4096`. |
+| `LLM_TIMEOUT_SECONDS` | Prazo da execução LLM | Padrão `60` segundos; valor máximo `300`. O SDK repassa esse prazo ao servidor (`X-Server-Timeout`): uma chamada mais longa recebe HTTP 504. |
 | `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | Preço por milhão de tokens, só para o custo estimado no log | Opcionais; sem eles, `custo_estimado_usd` fica nulo. |
 
 A configuração é lida por `src/config.py` (`pydantic-settings`): variáveis de ambiente têm precedência sobre o `.env`, valores inválidos são recusados sem ecoar o conteúdo e `DATABASE_URL` vale para API, CLI e avaliação. Cada execução do relatório emite uma linha JSON (logger `src.observability`) com modo, provedor, modelo, latência, tokens, custo estimado, resultado dos guardrails e uso do fallback degradado, sem chaves nem conteúdo do relatório.

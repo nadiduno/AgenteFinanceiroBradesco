@@ -62,7 +62,21 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(llm.client_params['http_options'].timeout, 12_000)
         self.assertEqual(llm.client_params['http_options'].retry_options.attempts, 1)
         self.assertIs(llm._call_guard, guard)
+        self.assertEqual(llm.max_output_tokens, 4096)
+        self.assertEqual(llm.thinking_config.thinking_level.value, 'LOW')
+        self.assertFalse(llm.thinking_config.include_thoughts)
         self.assertNotIn('placeholder-de-teste', repr(provider.__dict__))
+
+    def test_gemini_thinking_level_and_output_limit_come_from_settings(self):
+        provider = GeminiProvider.from_settings(settings(
+            LLM_MODEL='gemini/m', GEMINI_API_KEY='placeholder', LLM_THINKING_LEVEL=' High ',
+            LLM_MAX_OUTPUT_TOKENS='1024',
+        ))
+        self.assertEqual((provider.thinking_level, provider.max_output_tokens), ('high', 1024))
+        with patch.object(GeminiCompletion, '_initialize_client', return_value=Mock()):
+            llm = provider.create_llm()
+        self.assertEqual(llm.thinking_config.thinking_level.value, 'HIGH')
+        self.assertEqual(llm.max_output_tokens, 1024)
 
     def test_fake_provider_is_deterministic_and_counts_tokens(self):
         ranking = _get_numeric_top_ten(top_n=2)
@@ -71,12 +85,15 @@ class ProviderTests(unittest.TestCase):
         first = FakeLLMProvider().create_llm()
         second = FakeLLMProvider().create_llm()
         self.assertEqual(first.call(messages), second.call(messages))
-        self.assertEqual(json.loads(first.call(messages)), build_deterministic_report(ranking))
+        report = crew_main.assemble_report(first.call(messages), ranking)
+        self.assertEqual(report['casos'], build_deterministic_report(ranking)['casos'])
         usage = read_token_usage(first)
         self.assertEqual(first.get_token_usage_summary().successful_requests, 2)
         self.assertEqual(usage.total_tokens, usage.prompt_tokens + usage.completion_tokens)
         self.assertGreater(usage.prompt_tokens, usage.completion_tokens)
-        self.assertEqual(json.loads(factual_writer_response(context)), build_deterministic_report(ranking))
+        self.assertEqual(set(json.loads(factual_writer_response(context))), {'recomendacoes', 'limitacoes'})
+        with self.assertRaises(ValueError):
+            factual_writer_response(json.dumps({'casos_top_k': []}))
 
     def test_fake_provider_runs_guard_and_repeats_last_responder(self):
         guard = Mock()
@@ -121,62 +138,117 @@ class ObservabilityTests(unittest.TestCase):
         self.assertEqual(set(json.loads(logs.records[0].getMessage())), {
             'request_id', 'modo', 'provedor', 'modelo', 'top_n', 'latencia_ms', 'tokens_entrada',
             'tokens_saida', 'tokens_total', 'custo_estimado_usd', 'guardrails', 'tentativas_redator',
-            'degradado', 'status', 'erro', 'evento',
+            'degradado', 'status', 'erro', 'evento', 'chamadas_llm',
         })
 
 
-class RunLoggingIntegrationTests(unittest.TestCase):
-    """Execução real simulada: crew, MCP e Redator mockados; provedor fake."""
+class CallBudgetTests(unittest.TestCase):
+    def test_budget_counts_calls_and_blocks_after_limit(self):
+        stats = {}
+        external = Mock()
+        guard = crew_main._budget_guard(2, external, stats)
+        guard()
+        guard()
+        with self.assertRaises(crew_main.CallBudgetExceeded):
+            guard()
+        self.assertEqual(stats['chamadas'], 2)
+        self.assertEqual(external.call_count, 2)
 
-    def run_report(self, writer_outputs, env=None):
+    def test_external_refusal_is_not_counted(self):
+        stats = {}
+        guard = crew_main._budget_guard(3, Mock(side_effect=TimeoutError), stats)
+        with self.assertRaises(TimeoutError):
+            guard()
+        self.assertEqual(stats.get('chamadas', 0), 0)
+
+
+class WriterAssemblyTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.ranking = _get_numeric_top_ten(top_n=3)
+
+    def test_cases_come_from_ranking_and_narrative_from_llm(self):
+        raw = '```json\n{"recomendacoes": ["Revisar."], "limitacoes": ["Heurístico."]}\n```'
+        report = crew_main.assemble_report(raw, self.ranking)
+        self.assertEqual(report['casos'], build_deterministic_report(self.ranking)['casos'])
+        self.assertEqual((report['recomendacoes'], report['limitacoes']), (['Revisar.'], ['Heurístico.']))
+
+    def test_llm_cannot_inject_cases_or_extra_fields(self):
+        for raw in (
+            '{"recomendacoes": ["a"], "limitacoes": ["b"], "casos": []}',
+            '{"recomendacoes": [], "limitacoes": ["b"]}',
+            '{"recomendacoes": ["a"]}',
+            'texto livre',
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                crew_main.assemble_report(raw, self.ranking)
+        with self.assertRaises(ValueError):
+            crew_main.assemble_report(None, self.ranking)
+
+    def test_writer_context_is_compact_and_has_no_free_text(self):
+        context = crew_main.build_writer_context(_get_numeric_top_ten())
+        self.assertLess(len(context), 6000)
+        self.assertNotIn('descricao', context)
+        self.assertEqual(len(json.loads(context)['casos_top_k']), 10)
+
+
+class RunLoggingIntegrationTests(unittest.TestCase):
+    """Execução real simulada: crew e MCP mockados; Redator pelo provedor fake."""
+
+    def run_report(self, responders, env=None):
         import crewai
         from crewai_tools.adapters import mcp_adapter
 
         ranking = _get_numeric_top_ten(top_n=2)
-        analyst, scientist, writer = Mock(), Mock(), Mock()
-        writer.execute_task.side_effect = writer_outputs(ranking)
         adapter = Mock()
         adapter.__enter__ = Mock(return_value=[])
         adapter.__exit__ = Mock(return_value=False)
-        provider = FakeLLMProvider()
+        provider = FakeLLMProvider(responders)
         with (
             patch.dict(os.environ, env or {}),
             patch.object(crew_main, 'create_numeric_ranking_tool') as tool,
-            patch.object(crewai, 'Agent', side_effect=[analyst, scientist, writer]),
+            patch.object(crewai, 'Agent', side_effect=[Mock(), Mock()]),
             patch.object(crewai, 'Crew'),
             patch.object(crewai, 'Task', side_effect=lambda **kwargs: Mock(**kwargs)),
             patch.object(mcp_adapter, 'MCPServerAdapter', return_value=adapter),
             self.assertLogs('src.observability', level='INFO') as logs,
         ):
             tool.return_value.run.return_value = json.dumps(ranking)
-            report, _ = crew_main._run_real_report(
-                top_n=2, db_path=synthetic_database(), call_guard=Mock(), timeout=5,
-                provider=provider,
-            )
+            try:
+                report, _ = crew_main._run_real_report(
+                    top_n=2, db_path=synthetic_database(), call_guard=Mock(), timeout=5, provider=provider,
+                )
+            except Exception as error:  # noqa: BLE001 - o teste inspeciona o log mesmo em falha
+                report = error
         return report, json.loads(logs.records[-1].getMessage())
 
-    def test_successful_run_logs_provider_guardrails_and_cost(self):
-        def outputs(ranking):
-            return [json.dumps(build_deterministic_report(ranking), ensure_ascii=False)]
-
+    def test_successful_run_logs_provider_guardrails_calls_and_cost(self):
         report, payload = self.run_report(
-            outputs, {'LLM_PRICE_INPUT_PER_MTOK': '1', 'LLM_PRICE_OUTPUT_PER_MTOK': '2'},
+            None, {'LLM_PRICE_INPUT_PER_MTOK': '1', 'LLM_PRICE_OUTPUT_PER_MTOK': '2'},
         )
         self.assertFalse(report['degradado'])
         self.assertEqual(payload['provedor'], 'fake')
         self.assertEqual(payload['modelo'], 'fake-deterministico')
         self.assertEqual(payload['guardrails'], 'aprovado')
-        self.assertEqual(payload['tentativas_redator'], 1)
+        self.assertEqual((payload['tentativas_redator'], payload['chamadas_llm']), (1, 1))
         self.assertEqual(payload['status'], 'sucesso')
         self.assertIsNotNone(payload['custo_estimado_usd'])
+        self.assertGreater(payload['tokens_total'], 0)
 
     def test_degraded_run_is_logged_as_fallback(self):
-        report, payload = self.run_report(lambda _ranking: ['não é json', 'ainda não'])
+        report, payload = self.run_report([lambda _m: 'não é json'])
         self.assertTrue(report['degradado'])
         self.assertEqual(payload['guardrails'], 'fallback')
         self.assertTrue(payload['degradado'])
-        self.assertEqual(payload['tentativas_redator'], 2)
+        self.assertEqual((payload['tentativas_redator'], payload['chamadas_llm']), (2, 2))
         self.assertIsNone(payload['custo_estimado_usd'])
+
+    def test_call_budget_stops_the_run_and_is_logged(self):
+        report, payload = self.run_report([lambda _m: 'não é json'], {'LLM_MAX_CALLS_PER_RUN': '1'})
+        self.assertIsInstance(report, crew_main.CallBudgetExceeded)
+        self.assertEqual(payload['status'], 'erro')
+        self.assertEqual(payload['erro'], 'CallBudgetExceeded')
+        self.assertEqual(payload['chamadas_llm'], 1)
 
     def test_gemini_provider_secret_is_not_logged(self):
         provider = GeminiProvider('modelo', SecretStr('chave-ultrassecreta'))

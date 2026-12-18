@@ -363,15 +363,17 @@ class GuardrailTests(unittest.TestCase):
         import crewai
         from crewai_tools.adapters import mcp_adapter
 
-        analyst, scientist, writer = Mock(), Mock(), Mock()
-        writer.execute_task.side_effect = ['not json', json.dumps(self.report)]
+        analyst, scientist = Mock(), Mock()
+        narrative = {'recomendacoes': self.report['recomendacoes'], 'limitacoes': self.report['limitacoes']}
+        llm = Mock()
+        llm.call.side_effect = ['not json', json.dumps(narrative, ensure_ascii=False)]
         adapter = Mock()
         adapter.__enter__ = Mock(return_value=[])
         adapter.__exit__ = Mock(return_value=False)
         with (
-            patch.object(crew_main, '_prepare_model', return_value=Mock()),
+            patch.object(crew_main, '_prepare_model', return_value=llm),
             patch.object(crew_main, 'create_numeric_ranking_tool') as tool,
-            patch.object(crewai, 'Agent', side_effect=[analyst, scientist, writer]),
+            patch.object(crewai, 'Agent', side_effect=[analyst, scientist]) as agent,
             patch.object(crewai, 'Crew') as crew,
             patch.object(crewai, 'Task', side_effect=lambda **kwargs: Mock(**kwargs)) as task,
             patch.object(mcp_adapter, 'MCPServerAdapter', return_value=adapter) as mcp,
@@ -385,15 +387,21 @@ class GuardrailTests(unittest.TestCase):
             report, _ = crew_main._run_real_report()
         self.assertEqual(report, self.report)
         crew.return_value.kickoff.assert_called_once()
-        self.assertEqual(writer.execute_task.call_count, 2)
+        self.assertEqual(agent.call_count, 2, 'o Redator não é um agente ReAct')
+        self.assertEqual(task.call_count, 2, 'o Redator não cria Task nem conversor output_pydantic')
+        self.assertTrue(all('output_pydantic' not in call.kwargs for call in task.call_args_list))
+        self.assertEqual(llm.call.call_count, 2)
         self.assertEqual(mcp.call_args.kwargs['connect_timeout'], 60)
-        executive_calls = task.call_args_list[-2:]
-        self.assertNotIn('output_pydantic', executive_calls[0].kwargs)
-        self.assertIn('json_invalid', executive_calls[1].kwargs['description'])
-        context = json.loads(writer.execute_task.call_args.kwargs['context'])
-        self.assertEqual(context['dados_tool'], self.ranking)
-        self.assertEqual(context['formato_factual_obrigatorio'], self.report)
-        self.assertTrue(context['schema']['additionalProperties'] is False)
+        first, correction = (call.args[0] for call in llm.call.call_args_list)
+        self.assertNotIn('rejeitada', first[0]['content'])
+        self.assertIn('json_invalid', correction[0]['content'])
+        context = json.loads(correction[1]['content'])
+        self.assertEqual(
+            [case['id_transacao'] for case in context['casos_top_k']],
+            [row['id_transacao'] for row in self.ranking],
+        )
+        self.assertNotIn('descricao', correction[1]['content'])
+        self.assertNotIn('schema', context)
 
 
 if __name__ == '__main__':

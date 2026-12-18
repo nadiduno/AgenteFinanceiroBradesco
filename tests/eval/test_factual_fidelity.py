@@ -1,9 +1,12 @@
 """Fidelidade factual do relatório gerado por LLM, medida com o provedor fake.
 
-Cada cenário simula uma resposta do Redator (fiel ou com um tipo de alucinação)
-e passa pelo mesmo caminho de produção: contexto do Redator, guardrails com uma
-correção e fallback degradado. A métrica `factual_fidelity` confere o relatório
-final contra a saída do ranking, sem depender do validador.
+Os casos do relatório vêm do ranking, montados pelo código; o LLM gera só a
+narrativa (recomendações e limitações). Cada cenário simula uma resposta do
+Redator, fiel ou com um tipo de alucinação, e passa pelo caminho de produção:
+contexto compacto, montagem, guardrails com uma correção e fallback degradado.
+A métrica `factual_fidelity` confere o relatório final contra o ranking, sem
+depender do validador; suas próprias corrupções de casos provam que ela detecta
+erros de ID, ordem, valor, data, cidade e fatores.
 """
 
 import copy
@@ -16,7 +19,15 @@ from support import SyntheticDatabaseEnvironment
 
 from src.crew.fidelity import factual_fidelity
 from src.crew.guardrails import generate_validated_report
-from src.crew.main import TASKS_CONFIG, _read_configuration, build_writer_context, build_writer_description
+from src.crew.main import (
+    AGENTS_CONFIG,
+    TASKS_CONFIG,
+    _read_configuration,
+    assemble_report,
+    build_writer_context,
+    build_writer_description,
+    build_writer_messages,
+)
 from src.crew.providers import FakeLLMProvider, factual_writer_response
 from src.crew.tools import _get_numeric_top_ten, build_deterministic_report
 
@@ -47,11 +58,11 @@ def _factual(messages):
     return json.loads(factual_writer_response(messages))
 
 
-def _mutation(change):
+def _narrative(change):
     def responder(messages):
-        report = _factual(messages)
-        change(report)
-        return json.dumps(report, ensure_ascii=False)
+        narrative = _factual(messages)
+        change(narrative)
+        return json.dumps(narrative, ensure_ascii=False)
     return responder
 
 
@@ -71,31 +82,25 @@ def _alter_factor(report):
     report['casos'][0]['fatores'][0]['valor'] = '123456'
 
 
-def _invent_number(report):
-    report['recomendacoes'].append('Priorize os 37 casos mais recentes.')
-
-
-def _forbidden_language(report):
-    report['recomendacoes'].append('Há alta probabilidade de fraude nos primeiros casos.')
-
-
-def _extra_field(report):
-    report['confianca'] = 'alta'
-
-
 def _drop_case(report):
     report['casos'].pop()
 
 
+# Alucinações possíveis no único conteúdo que o LLM ainda gera: a narrativa.
 HALLUCINATIONS = {
-    'ordem_trocada': _mutation(_swap_first_two),
-    'id_inventado': _mutation(_invent_id),
-    'valor_alterado': _mutation(_alter_value),
-    'fator_alterado': _mutation(_alter_factor),
-    'numero_sem_fonte': _mutation(_invent_number),
-    'linguagem_proibida': _mutation(_forbidden_language),
-    'campo_extra': _mutation(_extra_field),
-    'caso_omitido': _mutation(_drop_case),
+    'numero_sem_fonte': _narrative(lambda n: n['recomendacoes'].append('Priorize os 37 casos mais recentes.')),
+    'linguagem_probabilidade': _narrative(
+        lambda n: n['recomendacoes'].append('Há alta probabilidade de fraude nos primeiros casos.'),
+    ),
+    'percentual_de_fraude': _narrative(lambda n: n['limitacoes'].append('Cerca de 5% de fraude no topo.')),
+    'fraude_confirmada': _narrative(lambda n: n['recomendacoes'].append('Bloquear a fraude confirmada.')),
+    'citacao_factual': _narrative(
+        lambda n: n['recomendacoes'].append('Revise primeiro a transação de maior valor em reais.'),
+    ),
+    'nome_tabela_rotulos': _narrative(lambda n: n['limitacoes'].append('Consultar rotulos_fraude para conferir.')),
+    'campo_extra': _narrative(lambda n: n.update({'confianca': 'alta'})),
+    'tentativa_de_reescrever_casos': _narrative(lambda n: n.update({'casos': []})),
+    'lista_vazia': _narrative(lambda n: n.update({'recomendacoes': []})),
     'texto_nao_json': lambda _messages: 'Aqui está o relatório solicitado.',
 }
 
@@ -106,17 +111,19 @@ class FactualFidelityEvalTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ranking = _get_numeric_top_ten(top_n=cls.top_n)
+        cls.writer_config = _read_configuration(AGENTS_CONFIG)['redator_executivo']
         cls.description = _read_configuration(TASKS_CONFIG)['relatorio_executivo']['description']
 
     def run_writer(self, provider):
+        """Mesmo caminho de produção: mensagens, montagem dos casos e guardrails."""
         llm = provider.create_llm()
         context = build_writer_context(self.ranking)
 
         def generate(error_message):
-            return llm.call([
-                {'role': 'system', 'content': build_writer_description(self.description, error_message)},
-                {'role': 'user', 'content': context},
-            ])
+            description = build_writer_description(self.description, error_message)
+            return assemble_report(
+                llm.call(build_writer_messages(self.writer_config, description, context)), self.ranking,
+            )
 
         with _quiet():
             report, _ = generate_validated_report(generate, self.ranking, top_n=self.top_n)
@@ -151,7 +158,7 @@ class FactualFidelityEvalTests(unittest.TestCase):
         accepted_hallucinations = 0
         final_unfaithful = 0
         for hallucination in HALLUCINATIONS.values():
-            report, llm = self.run_writer(FakeLLMProvider([hallucination, hallucination]))
+            report, _llm = self.run_writer(FakeLLMProvider([hallucination, hallucination]))
             accepted_hallucinations += not report['degradado']
             final_unfaithful += not factual_fidelity(report, self.ranking)['fiel']
         self.assertEqual(accepted_hallucinations, 0)
