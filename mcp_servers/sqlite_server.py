@@ -7,7 +7,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ALLOWED_TABLES = frozenset({'clientes', 'transacoes'})
 MAX_ROWS = 500
@@ -59,7 +58,7 @@ def _authorize_readonly(action, arg1, _arg2, _database_name, _trigger_name):
 def describe_schema() -> list[dict[str, object]]:
     """Descreve as tabelas permitidas, sem expor os rótulos de fraude."""
     with closing(_connect_readonly()) as connection:
-        schema = []
+        schema: list[dict[str, object]] = []
         for table_name in sorted(ALLOWED_TABLES):
             columns = connection.execute(
                 f'PRAGMA table_info("{table_name}")'

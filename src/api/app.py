@@ -1,18 +1,14 @@
 import asyncio
 import hmac
-import json
 import logging
-import os
 import threading
 import time
 from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlsplit
 from uuid import uuid4
 
-from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,12 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from src.config import load_settings
 from src.crew.guardrails import REQUEST_ID, validate_report
-from src.crew.main import PROJECT_ROOT, _run_real_report
+from src.crew.main import _run_real_report
 from src.crew.schemas import ExecutiveReport
 from src.crew.tools import _get_numeric_top_ten, build_deterministic_report
+from src.observability import RunRecord, track_run
 from src.utils.db_gen import generate_synthetic_data
-
 
 LOGGER = logging.getLogger(__name__)
 
@@ -40,7 +37,7 @@ def configure_safe_logging():
         record = previous_factory(*args, **kwargs)
         request_id = REQUEST_ID.get()
         if request_id != 'cli' and record.name not in {
-            __name__, 'src.crew.guardrails',
+            __name__, 'src.crew.guardrails', 'src.observability',
         }:
             record.msg = 'request_id=%s evento=dependencia status=%s'
             record.args = (request_id, record.levelname)
@@ -49,7 +46,7 @@ def configure_safe_logging():
             record.stack_info = None
         return record
 
-    factory._api_safe = True
+    setattr(factory, '_api_safe', True)  # noqa: B010 - marcador em função
     logging.setLogRecordFactory(factory)
 
 
@@ -71,42 +68,19 @@ class Settings:
 
     @classmethod
     def from_environment(cls):
-        load_dotenv(PROJECT_ROOT / '.env')
         try:
-            origins = json.loads(os.getenv('CORS_ORIGINS', '[]'))
-            allow_llm = os.getenv('ALLOW_LLM', 'false').strip().lower()
-            database_url = os.getenv('DATABASE_URL', 'sqlite:///data/transacoes.db')
-            limit = int(os.getenv('LLM_MAX_CALLS_PER_MINUTE', '5'))
-            timeout = float(os.getenv('LLM_TIMEOUT_SECONDS', '60'))
-            api_key = os.getenv('API_ACCESS_KEY', '')
-            gemini_key = os.getenv('GEMINI_API_KEY', '')
-            if api_key and gemini_key and api_key == gemini_key:
-                raise ValueError
-            if allow_llm not in {'true', 'false'}:
-                raise ValueError
-            if not isinstance(origins, list) or not all(
-                isinstance(origin, str) and '*' not in origin
-                and urlsplit(origin).scheme in {'http', 'https'}
-                and urlsplit(origin).netloc
-                and not urlsplit(origin).username
-                and urlsplit(origin).path == ''
-                and not urlsplit(origin).query and not urlsplit(origin).fragment
-                for origin in origins
-            ):
-                raise ValueError
-            if not database_url.startswith('sqlite:///') or limit < 1 or not 0 < timeout <= 300:
-                raise ValueError
-            db_path = Path(database_url.removeprefix('sqlite:///'))
-            return cls(
-                api_access_key=api_key,
-                cors_origins=tuple(origins),
-                allow_llm=allow_llm == 'true',
-                db_path=(db_path if db_path.is_absolute() else PROJECT_ROOT / db_path).resolve(),
-                max_calls_per_minute=limit,
-                timeout_seconds=timeout,
-            )
-        except (ValueError, TypeError):
+            config = load_settings()
+        except ValueError:
+            # Não repassa valores nem detalhes da validação.
             raise RuntimeError('Configuração da API inválida.') from None
+        return cls(
+            api_access_key=config.api_access_key.get_secret_value(),
+            cors_origins=config.cors_origins,
+            allow_llm=config.allow_llm,
+            db_path=config.database_path,
+            max_calls_per_minute=config.llm_max_calls_per_minute,
+            timeout_seconds=config.llm_timeout_seconds,
+        )
 
 
 class CallLimitExceeded(RuntimeError):
@@ -130,8 +104,15 @@ class CallLimiter:
 
 
 def deterministic_report(top_n: int, db_path: Path):
-    ranking = _get_numeric_top_ten(db_path, top_n)
-    return validate_report(build_deterministic_report(ranking), ranking, db_path, top_n)[0]
+    record = RunRecord(
+        request_id=REQUEST_ID.get(), modo='deterministico',
+        provedor='nenhum', modelo='nenhum', top_n=top_n,
+    )
+    with track_run(record):
+        ranking = _get_numeric_top_ten(db_path, top_n)
+        report = validate_report(build_deterministic_report(ranking), ranking, db_path, top_n)[0]
+        record.guardrails = 'aprovado'
+    return report
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

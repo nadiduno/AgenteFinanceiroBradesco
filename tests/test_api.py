@@ -15,13 +15,12 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
 
-from src.api.app import CallLimitExceeded, CallLimiter, Settings, create_app, deterministic_report
+from src.api.app import CallLimiter, CallLimitExceeded, Settings, create_app, deterministic_report
 from src.crew import main as crew_main
 from src.crew.guardrails import REQUEST_ID
 from src.crew.schemas import ExecutiveReport
 from src.crew.tools import _get_numeric_top_ten
 from src.utils.db_gen import generate_synthetic_data
-
 
 api_module = importlib.import_module('src.api.app')
 
@@ -239,7 +238,7 @@ class APITests(unittest.TestCase):
                 try:
                     kwargs['call_guard']()
                 except TimeoutError:
-                    if suppress:
+                    if suppress:  # noqa: B023 - closure usado na mesma iteração
                         return report, {}
                     raise RuntimeError('Erro encapsulado pela crew.') from None
 
@@ -408,7 +407,7 @@ print('API deterministica sem torch/transformers: aprovada.')
 
 class APIConfigurationTests(unittest.TestCase):
     def settings(self, **values):
-        with patch('src.api.app.load_dotenv'), patch.dict(os.environ, values, clear=True):
+        with patch('src.config.ENV_FILE', None), patch.dict(os.environ, values, clear=True):
             return Settings.from_environment()
 
     def test_environment_defaults_and_explicit_configuration(self):
@@ -452,6 +451,7 @@ class APIConfigurationTests(unittest.TestCase):
     def test_api_llm_guard_is_called_for_each_native_call_without_retries(self):
         from crewai.llms.providers.gemini.completion import GeminiCompletion
         from google.genai.errors import APIError
+
         from src.crew.llm import ReviewGeminiCompletion
 
         llm = ReviewGeminiCompletion.model_construct(model='simulado')

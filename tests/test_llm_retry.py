@@ -88,7 +88,7 @@ class LLMRetryTests(unittest.TestCase):
 
     def test_sdk_and_agent_retries_are_disabled_and_timeout_is_preserved(self):
         with (
-            patch('src.crew.main.load_dotenv'),
+            patch('src.config.ENV_FILE', None),
             patch.dict(os.environ, {
                 'LLM_MODEL': 'gemini/modelo-local-simulado',
                 'GEMINI_API_KEY': 'placeholder-de-teste',

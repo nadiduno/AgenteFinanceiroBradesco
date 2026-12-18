@@ -1,0 +1,85 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agente-financeiro"
+version = "0.2.0"
+description = "Projeto educacional (bootcamp DIO): priorização de transações sintéticas para revisão humana, com guardrails e LLM opcional."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+# Núcleo: API FastAPI, ranking numérico, guardrails e modo determinístico.
+dependencies = [
+    "fastapi>=0.168,<1",
+    "uvicorn>=0.58,<1",
+    "pydantic>=2.12,<3",
+    "pydantic-settings>=2.12,<3",
+    "numpy>=2.4,<3",
+    "pandas>=3.1,<4",
+    "scikit-learn>=1.9,<2",
+    "pyyaml>=6.0,<7",
+    "python-dotenv>=1.2,<2",
+]
+
+[project.optional-dependencies]
+# Orquestrador CrewAI, provedor Gemini e servidor MCP.
+llm = [
+    "crewai>=1.15.52,<1.16",
+    "crewai-tools[mcp]>=1.15.52,<1.16",
+    "google-genai>=3.11,<4",
+    "mcp>=1.30,<2",
+    "fastmcp>=3.4,<4",
+]
+# Comparação experimental com Hugging Face (CPU); pesado, fora da imagem.
+hf = [
+    "transformers",
+    "torch",
+]
+dev = [
+    "pytest>=8",
+    "pytest-cov>=6",
+    "ruff>=0.14",
+    "mypy>=1.18",
+    "httpx>=0.28,<1",
+    "types-PyYAML",
+]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["src", "mcp_servers"]
+branch = true
+
+[tool.coverage.report]
+# Linha de base medida antes da Fase 1: 87% (linhas + desvios).
+fail_under = 87
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src", "mcp_servers"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src", "mcp_servers"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+explicit_package_bases = true
+mypy_path = "."

@@ -9,7 +9,6 @@ from crewai.utilities.types import LLMMessage
 from google.genai.errors import APIError
 from pydantic import BaseModel, PrivateAttr
 
-
 LOGGER = logging.getLogger(__name__)
 RETRY_DELAYS = (5, 15, 45)
 T = TypeVar('T')

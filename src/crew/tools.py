@@ -1,5 +1,4 @@
 import json
-import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -7,15 +6,14 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
 
+from src.config import load_settings, resolve_db_path
 from src.ml.transaction_anomaly import (
-    DEFAULT_DB_PATH,
     NUMERIC_FEATURE_COLUMNS,
     _client_history_features,
     _fit_detector,
     _local_feature_sensitivities,
     load_transactions,
 )
-
 
 _FEATURE_LABELS = {
     'valor_z_cliente': 'z-score do valor pelo histórico do cliente',
@@ -35,8 +33,8 @@ def _historical_value_ratios(transactions):
     ordered = transactions.assign(
         timestamp=pd.to_datetime(transactions['data_hora'], errors='raise')
     ).sort_values(['timestamp', 'id'], kind='stable')
-    history = {}
-    ratios = {}
+    history: dict[str, list[float]] = {}
+    ratios: dict[int, float | None] = {}
     for row in ordered.itertuples():
         values = history.setdefault(row.client_id, [])
         median = float(np.median(values)) if values else None
@@ -102,7 +100,7 @@ def _compute_numeric_top_ten(db_path, top_n=10):
 
     ranking = []
     audit_rows = []
-    for position, (row_index, impacts) in enumerate(zip(order, influences), start=1):
+    for position, (row_index, impacts) in enumerate(zip(order, influences, strict=True), start=1):
         row = transactions.iloc[int(row_index)]
         raw_row = raw_features[int(row_index)]
         raw_z = float(raw_row[0])
@@ -150,13 +148,12 @@ def _compute_numeric_top_ten(db_path, top_n=10):
     return {'ranking': ranking, 'auditoria': audit_rows}
 
 
-def _get_numeric_top_ten(db_path=DEFAULT_DB_PATH, top_n=10):
+def _get_numeric_top_ten(db_path=None, top_n=10):
     if type(top_n) is not int or not 1 <= top_n <= 20:
         raise ValueError('top_n deve ser inteiro entre 1 e 20.')
-    enabled = os.getenv('USE_TEXT_FEATURES', 'false').strip().lower()
-    if enabled not in {'true', 'false'}:
-        raise ValueError('USE_TEXT_FEATURES deve ser true ou false.')
-    if enabled == 'true':
+    settings = load_settings()
+    db_path = resolve_db_path(db_path) if db_path is not None else settings.database_path
+    if settings.use_text_features:
         raise ValueError(
             'A ferramenta da Fase 4 é somente numérica; defina USE_TEXT_FEATURES=false.'
         )
@@ -169,7 +166,7 @@ def numeric_top_ten_json():
     return json.dumps(_get_numeric_top_ten(), ensure_ascii=False)
 
 
-def create_numeric_ranking_tool(db_path=DEFAULT_DB_PATH, top_n=10):
+def create_numeric_ranking_tool(db_path=None, top_n=10):
     from crewai.tools import tool
 
     @tool('rank_numeric_transactions')
@@ -221,9 +218,10 @@ def build_deterministic_report(ranking):
     }
 
 
-def verify_report_sources(report, ranking, db_path=DEFAULT_DB_PATH, top_n=10):
+def verify_report_sources(report, ranking, db_path=None, top_n=10):
     from src.crew.guardrails import validate_report
 
+    db_path = resolve_db_path(db_path)
     audit = validate_report(report, ranking, db_path, top_n)[1]
     if top_n == 10:
         computed = _compute_numeric_top_ten(str(Path(db_path).resolve()))

@@ -4,13 +4,14 @@
 
 - **Nome:** DataScience.
 - **Projeto:** AgenteFinanceiroBradesco.
-- **Estado:** Fases 6 e 7 concluídas em `main`; API autenticada/determinística validada (90 testes e smoke test Uvicorn) e README revisado para publicação. Histórico local reescrito e limpo; o remoto local foi removido, sem push. Execução real com `gemini-3.8-flash` recebeu HTTP 504; nenhum relatório foi gerado. Fase 4 permanece pendente de relatório real.
+- **Estado:** Plano "case de entrevista" (4 fases, uma branch/PR cada) iniciado em 2026-12-18. Fase 1 (qualidade, configuração, provedor LLM, observabilidade, avaliação ML/GenAI, Docker e CI) implementada na branch `feat/fase-1-qualidade-ci`; aguardando revisão do PR. Execução real do LLM continua sem relatório (último resultado HTTP 504).
 - **Configuração:** `.env` local ignorado e preservado; nenhuma chave foi exibida. Não chamar novamente nem mudar modelo sem nova autorização explícita.
 - **Arquivos:** `src/api/app.py`, `tests/test_api.py`, `requirements-hf.txt`, `.env.example`, `README.md`, `SPEC.md`, módulos `src/crew/` e SQLite local ignorado pelo Git.
 - **Decisões:** Dados sintéticos em SQLite; rótulos isolados para avaliação. API sem LLM por padrão; opt-in duplo, quota por chamada/processo, sem retry HTTP na API e timeout cooperativo. CLI continua top-10; guardrails parametrizados exigem a quantidade exata solicitada. HF opcional, sem torch/transformers na lista padrão.
 
 ## Próximo passo
 
+- Revisar o PR da Fase 1. Depois: Fase 2 (diagnosticar o 504 e uma única execução real com autorização), Fase 3 (Render + Vercel), Fase 4 (README como estudo de caso).
 - Fase 6 pronta para execução local com `python -m uvicorn src.api.app:app`. Sem chave de API, análise retorna 503; saúde continua pública.
 - Limites: quota por processo e geração inicial com um worker; thread/HTTP em curso pode continuar após 504, mas não iniciar novas chamadas.
 - Fase 6 mesclada em `main`; histórico local reescrito para remover e-mails pessoais, referências remotas locais removidas e branch temporária da Fase 6 excluída.
@@ -19,6 +20,7 @@
 
 ## Log de sessões
 
+- 2026-12-18: ambiente recriado (`uv venv --python 3.11`, CPython 3.11.18) e `data/transacoes.db` gerado com autorização (semente 42; dry-run reproduz o README). Linha de base: 90 testes OK; 9 dependiam da base local. Fase 1 implementada: pyproject + locks, pydantic-settings, LLMProvider (Gemini/fake), log JSON por execução, `src.ml.evaluate` + model card, `tests/eval`, `tests/e2e`, Dockerfile e CI. 127 testes OK, cobertura 89,7% (meta 87%), ruff/mypy limpos. Docker indisponível localmente. Nenhuma chamada ao provedor.
 - 2026-11-08: usuário solicitou inventário das alterações pendentes e branch exclusiva. `git status`/`diff --stat` conferidos: dez arquivos rastreados modificados e API/testes/extras HF novos, todos relacionados à Fase 6. Criada `fase-6` a partir do checkpoint de encerramento da Fase 5, sem conflito e sem reverter alterações. Integração conferida; corrigido timeout encapsulado/suprimido pela crew para manter 504, sem sucesso após expirar. Adicionados testes de saída inválida sem detalhes internos e subprocesso com imports torch/transformers bloqueados. 24 testes da API aprovados; suíte final: 90 testes em 91,468 s. Compilação, pip check e diff aprovados. Nenhuma chamada ao provedor, instalação, edição do .env, alteração do banco original ou push. SPEC atualizada; commit na branch e parada solicitados.
 
 - 2026-11-08: Fase 6 implementada sem provedor: /health, /analisar, Pydantic estrito top_n 1–20, chave separada, CORS JSON sem wildcard, threadpool, opt-in duplo, orçamento LLM por chamada e timeout. Relatório factual validado inclui degradado; erros e logs correlacionados/sanitizados. Banco ausente gerado com semente 42, existentes preservados; HF opcional. Primeira asserção temporal falhou pela carga da máquina compartilhada; substituída por eventos que comprovam resposta 504 antes de terminar a thread e bloqueio de chamadas posteriores. Suíte completa: 86 testes em 328,468 s; após traduzir também erros encapsulados de quota, dois testes específicos passaram em 65,070 s (87 casos distintos na árvore final, 21 da API). Compilação e diff aprovados. Nenhuma dependência instalada, chamada ao provedor, mudança no .env ou no banco original. Aguardado commit concorrente dos testes/memória por decisão do usuário; commit da Fase 6 e parada solicitados, sem push.

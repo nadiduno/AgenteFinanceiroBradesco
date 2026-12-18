@@ -2,7 +2,6 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-
 NonEmptyText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 FactorName = Literal[
     'valor_vs_mediana_cliente',

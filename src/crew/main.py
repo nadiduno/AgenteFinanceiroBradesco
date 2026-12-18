@@ -2,23 +2,21 @@ import argparse
 import json
 import os
 import sys
-from pathlib import Path
 
 import yaml
-from dotenv import load_dotenv
-from src.crew.guardrails import generate_validated_report, validate_report
-from src.crew.schemas import ExecutiveReport
-from src.ml.transaction_anomaly import DEFAULT_DB_PATH
 
+from src.config import PROJECT_ROOT, load_settings, resolve_db_path
+from src.crew.guardrails import REQUEST_ID, generate_validated_report, validate_report
+from src.crew.providers import GeminiProvider, LLMProvider, read_token_usage
+from src.crew.schemas import ExecutiveReport
 from src.crew.tools import (
     _get_numeric_top_ten,
     build_deterministic_report,
     create_numeric_ranking_tool,
     verify_report_sources,
 )
+from src.observability import RunRecord, guardrail_outcome, track_run
 
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AGENTS_CONFIG = PROJECT_ROOT / 'config' / 'agents.yaml'
 TASKS_CONFIG = PROJECT_ROOT / 'config' / 'tasks.yaml'
 MCP_SERVER = PROJECT_ROOT / 'mcp_servers' / 'sqlite_server.py'
@@ -32,49 +30,71 @@ def _read_configuration(path):
     return config
 
 
-def _prepare_model(timeout=60, call_guard=None):
-    load_dotenv(PROJECT_ROOT / '.env')
-    model_name = os.getenv('LLM_MODEL', '').strip()
-    if not model_name:
-        raise RuntimeError(
-            'LLM_MODEL não está definido no .env; configure-o para a execução real '
-            'ou use --dry-run.'
-        )
-    if not os.getenv('GEMINI_API_KEY', '').strip():
-        raise RuntimeError(
-            'GEMINI_API_KEY não está configurada no .env; configure-a para a '
-            'execução real ou use --dry-run.'
-        )
-    if not model_name.startswith('gemini/'):
-        raise RuntimeError('LLM_MODEL deve usar o prefixo gemini/ nesta integração; use --dry-run.')
-    from google.genai.types import HttpOptions, HttpRetryOptions
-    from src.crew.llm import ReviewGeminiCompletion
+def _prepare_model(timeout=60, call_guard=None, provider: LLMProvider | None = None):
+    provider = provider or GeminiProvider.from_settings(load_settings())
+    return provider.create_llm(timeout=timeout, call_guard=call_guard)
 
-    llm = ReviewGeminiCompletion(
-        model=model_name.removeprefix('gemini/'),
-        temperature=0.1,
-        max_output_tokens=2048,
-        timeout=timeout,
-        use_vertexai=False,
-        client_params={
-            'http_options': HttpOptions(
-                timeout=int(timeout * 1000),
-                retry_options=HttpRetryOptions(attempts=1),
-            ),
-        },
+
+def build_writer_context(ranking) -> str:
+    """Contexto do Redator: dados da tool, formato factual obrigatório e schema."""
+    return json.dumps({
+        'dados_tool': ranking,
+        'formato_factual_obrigatorio': build_deterministic_report(ranking),
+        'schema': ExecutiveReport.model_json_schema(),
+    }, ensure_ascii=False)
+
+
+def build_writer_description(base_description: str, error_message: str | None) -> str:
+    if error_message is None:
+        return base_description
+    return base_description + (
+        '\nA saída anterior foi rejeitada. Corrija somente o relatório '
+        f'conforme este erro de validação:\n{error_message}'
     )
-    if call_guard is not None:
-        llm.configure_call_guard(call_guard)
-    return llm
+
+
+def _string_attribute(value, name, default):
+    attribute = getattr(value, name, None)
+    return attribute if isinstance(attribute, str) and attribute else default
 
 
 def _validate_llm_report(candidate, ranking):
     return validate_report(candidate, ranking)[0]
 
 
-def _run_real_report(top_n=10, db_path=DEFAULT_DB_PATH, call_guard=None, timeout=60):
+def _run_real_report(top_n=10, db_path=None, call_guard=None, timeout=60, provider=None):
+    """Executa a crew real e registra uma linha JSON de observabilidade."""
+    settings = load_settings()
+    record = RunRecord(
+        request_id=REQUEST_ID.get(), modo='llm',
+        provedor=provider.name if provider else 'gemini',
+        modelo=provider.model if provider else (settings.llm_model.removeprefix('gemini/') or 'nao_configurado'),
+        top_n=top_n,
+    )
+    stats: dict = {}
+    created: dict = {}
+    with track_run(record):
+        try:
+            return _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, created)
+        finally:
+            record.apply_guardrails(stats)
+            if 'llm' in created:
+                record.modelo = _string_attribute(created['llm'], 'model', record.modelo)
+                record.apply_usage(
+                    read_token_usage(created['llm']),
+                    settings.llm_price_input_per_mtok, settings.llm_price_output_per_mtok,
+                )
+
+
+def _execute_real_report(top_n, db_path, call_guard, timeout, provider, stats, created):
     api_mode = call_guard is not None
-    llm = _prepare_model(timeout, call_guard) if api_mode else _prepare_model()
+    if provider is not None:
+        llm = _prepare_model(timeout, call_guard, provider)
+    elif api_mode:
+        llm = _prepare_model(timeout, call_guard)
+    else:
+        llm = _prepare_model()
+    created['llm'] = llm
     from crewai import Agent, Crew, Process, Task
     from crewai_tools.adapters.mcp_adapter import MCPServerAdapter
     from mcp import StdioServerParameters
@@ -103,7 +123,7 @@ def _run_real_report(top_n=10, db_path=DEFAULT_DB_PATH, call_guard=None, timeout
         args=[str(MCP_SERVER)],
         cwd=str(PROJECT_ROOT),
         env=(
-            {**os.environ, 'DATABASE_URL': f'sqlite:///{Path(db_path).resolve()}'}
+            {**os.environ, 'DATABASE_URL': f'sqlite:///{resolve_db_path(db_path).resolve()}'}
             if api_mode else None
         ),
     )
@@ -125,8 +145,9 @@ def _run_real_report(top_n=10, db_path=DEFAULT_DB_PATH, call_guard=None, timeout
             llm=llm,
             verbose=False,
         )
-        sql_task = Task(config=tasks_config['consulta_sql'], agent=analyst)
-        numeric_task = Task(
+        # description/expected_output vêm de `config`.
+        sql_task = Task(config=tasks_config['consulta_sql'], agent=analyst)  # type: ignore[call-arg]
+        numeric_task = Task(  # type: ignore[call-arg]
             config=tasks_config['ranking_numerico'],
             agent=scientist,
             context=[sql_task],
@@ -140,19 +161,13 @@ def _run_real_report(top_n=10, db_path=DEFAULT_DB_PATH, call_guard=None, timeout
             memory=False,
         )
         crew.kickoff()
-        writer_context = json.dumps({
-            'dados_tool': ranking,
-            'formato_factual_obrigatorio': build_deterministic_report(ranking),
-            'schema': ExecutiveReport.model_json_schema(),
-        }, ensure_ascii=False)
+        writer_context = build_writer_context(ranking)
 
         def generate(error_message):
-            description = tasks_config['relatorio_executivo']['description']
-            if error_message is not None:
-                description += (
-                    '\nA saída anterior foi rejeitada. Corrija somente o relatório '
-                    f'conforme este erro de validação:\n{error_message}'
-                )
+            stats['tentativas'] = stats.get('tentativas', 0) + 1
+            description = build_writer_description(
+                tasks_config['relatorio_executivo']['description'], error_message,
+            )
             # JSON bruto evita retries ocultos do conversor output_pydantic.
             task = Task(
                 description=description,
@@ -167,6 +182,7 @@ def _run_real_report(top_n=10, db_path=DEFAULT_DB_PATH, call_guard=None, timeout
         else:
             report, _ = generate_validated_report(generate, ranking)
             audit = verify_report_sources(report, ranking)
+        stats['resultado'] = guardrail_outcome(report, stats.get('tentativas', 0))
         return report, audit
 
 
@@ -180,12 +196,17 @@ def main(argv=None):
         help='Gera relatório determinístico sem inicializar LLM ou servidor MCP.',
     )
     args = parser.parse_args(argv)
-    load_dotenv(PROJECT_ROOT / '.env')
 
     if args.dry_run:
-        ranking = _get_numeric_top_ten()
-        report, _ = validate_report(build_deterministic_report(ranking), ranking)
-        audit = verify_report_sources(report, ranking)
+        record = RunRecord(
+            request_id=REQUEST_ID.get(), modo='deterministico',
+            provedor='nenhum', modelo='nenhum', top_n=10,
+        )
+        with track_run(record):
+            ranking = _get_numeric_top_ten()
+            report, _ = validate_report(build_deterministic_report(ranking), ranking)
+            audit = verify_report_sources(report, ranking)
+            record.guardrails = 'aprovado'
         print(json.dumps({
             'relatorio': report,
             'auditoria': audit,

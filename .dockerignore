@@ -1,0 +1,21 @@
+# Nunca enviar segredos, ambiente local ou dados ao contexto de build.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+.git/
+.github/
+data/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+tests/
+docs/
+reports/
+*.md

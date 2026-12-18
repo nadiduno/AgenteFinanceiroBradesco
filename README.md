@@ -31,8 +31,10 @@ Crie e ative um ambiente virtual e instale as dependências:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt   # núcleo + LLM + ferramentas de desenvolvimento
 ```
+
+As dependências são declaradas em `pyproject.toml` (núcleo/API, extras `llm`, `hf` e `dev`). `requirements.txt` (núcleo + LLM, usado na imagem Docker) e `requirements-dev.txt` são travados a partir dele com `uv pip compile pyproject.toml --universal --python-version 3.11 --extra llm [--extra dev]`.
 
 Crie a base sintética padrão em `data/transacoes.db` somente se ela ainda não existir:
 
@@ -75,10 +77,27 @@ python -m uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 
 `GET /health` verifica a disponibilidade. `POST /analisar` exige o cabeçalho `X-API-Key` e aceita, por exemplo, `{"top_n":10,"use_llm":false}`. A chave de acesso da API é distinta da chave do provedor. Para integrar um front-end, consulte [Integração com Lovable](#integração-com-lovable).
 
-Execute os testes offline:
+Execute lint, tipos e testes offline (os testes usam uma base sintética temporária, nunca `data/transacoes.db`):
 
 ```powershell
-python -m unittest discover -s tests -v
+ruff check .
+mypy
+python -m pytest --cov          # falha abaixo de 87% de cobertura
+```
+
+`python -m unittest discover -s tests` continua válido. A suíte inclui `tests/eval/` (fidelidade factual do relatório com um provedor de LLM fake e nove tipos de alucinação simulados) e `tests/e2e/` (Uvicorn real em modo determinístico).
+
+Gere as métricas reprodutíveis do modelo (detalhes em [docs/model_card.md](docs/model_card.md)):
+
+```powershell
+python -m src.ml.evaluate       # grava reports/metrics.json
+```
+
+Ou rode a API em container (a imagem gera a base sintética no build e roda como usuário não-root):
+
+```powershell
+docker build -t agente-financeiro .
+docker run -p 8000:8000 -e API_ACCESS_KEY=<chave-forte> agente-financeiro
 ```
 
 Para a comparação experimental com Hugging Face, as dependências são opcionais:
@@ -99,6 +118,9 @@ python -m pip install -r requirements-hf.txt
 | `LLM_MODEL` | Modelo configurado para a integração | Necessário somente com LLM habilitado; disponibilidade e geração real dependem do provedor. |
 | `LLM_MAX_CALLS_PER_MINUTE` | Limite de chamadas LLM por processo | Padrão `5`; não é um limite global entre múltiplas réplicas. |
 | `LLM_TIMEOUT_SECONDS` | Prazo da execução LLM | Padrão `60` segundos; valor máximo `300`. |
+| `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK` | Preço por milhão de tokens, só para o custo estimado no log | Opcionais; sem eles, `custo_estimado_usd` fica nulo. |
+
+A configuração é lida por `src/config.py` (`pydantic-settings`): variáveis de ambiente têm precedência sobre o `.env`, valores inválidos são recusados sem ecoar o conteúdo e `DATABASE_URL` vale para API, CLI e avaliação. Cada execução do relatório emite uma linha JSON (logger `src.observability`) com modo, provedor, modelo, latência, tokens, custo estimado, resultado dos guardrails e uso do fallback degradado, sem chaves nem conteúdo do relatório.
 
 Os nomes acima são variáveis, não valores de credenciais. Consulte `.env.example` para o formato esperado, sem inserir segredos em arquivos versionados.
 
@@ -142,8 +164,11 @@ src/
   crew/         fluxo de agentes, relatório e guardrails
   ml/           ranking/modelo de anomalias transacionais
   utils/        geração da base sintética
-tests/          testes offline e de integração simulada
+tests/          testes offline, avaliação (eval/) e ponta a ponta (e2e/)
+reports/        métricas versionadas (metrics.json)
 data/           base SQLite local, gerada e não versionada
+Dockerfile      imagem multi-stage da API
+.github/        CI: ruff, mypy, pytest com cobertura e build Docker
 ```
 
 ## Próximos passos

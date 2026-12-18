@@ -9,18 +9,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pandas as pd
+from support import SyntheticDatabaseEnvironment
 
 from mcp_servers import sqlite_server
 from src.crew import main as crew_main
 from src.crew.tools import (
-    _compute_numeric_top_ten,
     _bounded_z_score,
-    _historical_value_ratios,
+    _compute_numeric_top_ten,
     _get_numeric_top_ten,
+    _historical_value_ratios,
     build_deterministic_report,
     numeric_top_ten_json,
     verify_report_sources,
 )
+
+_DATABASE = SyntheticDatabaseEnvironment()
+
+
+def setUpModule():
+    _DATABASE.start()
+
+
+def tearDownModule():
+    _DATABASE.stop()
 
 
 class SQLiteAuthorizerTests(unittest.TestCase):
@@ -167,7 +178,7 @@ class PhaseFourToolTests(unittest.TestCase):
         self.assertEqual(audit['ids_verificados'], 10)
         self.assertTrue(audit['valores_e_datas_iguais_ao_banco'])
         self.assertTrue(audit['features_iguais_ao_top10'])
-        for case, source in zip(report['casos'], ranking):
+        for case, source in zip(report['casos'], ranking, strict=True):
             self.assertEqual(case['id_transacao'], source['id_transacao'])
             self.assertIn(source['data_hora'], case['resumo'])
             self.assertIn(source['valor_formatado'], case['resumo'])
@@ -201,7 +212,7 @@ class PhaseFourToolTests(unittest.TestCase):
         self.assertIn('não avaliação de desempenho', ' '.join(report['limitacoes']))
         raw_by_id = {row['id_transacao']: row['valor_z_cliente_bruto'] for row in audit['z_scores_brutos']}
         self.assertTrue(any(abs(value) > 10 for value in raw_by_id.values()))
-        for row, case in zip(ranking, report['casos']):
+        for row, case in zip(ranking, report['casos'], strict=True):
             self.assertEqual(row['valor_z_cliente'], _bounded_z_score(raw_by_id[row['id_transacao']]))
             self.assertIn(f"valor_vs_mediana_cliente={row['valor_vs_mediana_cliente']};", case['resumo'])
             for feature in row['features_mais_influentes']:
@@ -233,7 +244,7 @@ class PhaseFourToolTests(unittest.TestCase):
 
     def test_real_mode_fails_clearly_when_model_is_unset(self):
         with (
-            patch.object(crew_main, 'load_dotenv'),
+            patch('src.config.ENV_FILE', None),
             patch.dict(os.environ, {'LLM_MODEL': '', 'GEMINI_API_KEY': ''}, clear=True),
         ):
             with self.assertRaisesRegex(RuntimeError, 'LLM_MODEL.*--dry-run'):
