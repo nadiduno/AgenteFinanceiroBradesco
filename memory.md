@@ -4,15 +4,14 @@
 
 - **Nome:** DataScience.
 - **Projeto:** AgenteFinanceiroBradesco.
-- **Estado:** Fases 1 e 2 mescladas (PRs #2 e #3; complemento da Fase 2 no PR #4). Fase 3 (deploy) na branch `feat/fase-3-deploy`: render.yaml, deploy.yml, smoke test, contrato OpenAPI e docs de Lovable/Vercel. Execuções reais do LLM: duas, ambas 503; nova tentativa exige autorização.
+- **Estado:** Fases 1, 2 e 3 mescladas (PRs #2, #3, #4 e #5). Fase 4 (estudo de caso) na branch `feat/fase-4-case`: README reescrito, roteiro de demo, 15 perguntas de entrevista e teste de documentação. Deploy ainda não configurado nos painéis (o workflow Deploy falha em "Conferir secrets" até lá). Execuções reais do LLM: duas, ambas 503; nova tentativa exige autorização.
 - **Configuração:** `.env` local ignorado e preservado; nenhuma chave foi exibida. Não chamar novamente nem mudar modelo sem nova autorização explícita.
 - **Arquivos:** `src/api/app.py`, `tests/test_api.py`, `requirements-hf.txt`, `.env.example`, `README.md`, `SPEC.md`, módulos `src/crew/` e SQLite local ignorado pelo Git.
 - **Decisões:** Dados sintéticos em SQLite; rótulos isolados para avaliação. API sem LLM por padrão; opt-in duplo, quota por chamada/processo, sem retry HTTP na API e timeout cooperativo. CLI continua top-10; guardrails parametrizados exigem a quantidade exata solicitada. HF opcional, sem torch/transformers na lista padrão.
 
 ## Próximo passo
 
-- Revisão da Fase 3 pela usuária; depois, ela cria o Blueprint no Render, os secrets do GitHub e o projeto na Vercel (docs/deploy.md). Em seguida, Fase 4 (README como estudo de caso).
-- Revisar o PR da Fase 1. Depois: Fase 2 (diagnosticar o 504 e uma única execução real com autorização), Fase 3 (Render + Vercel), Fase 4 (README como estudo de caso).
+- Revisão da Fase 4. Depois: configurar Render, secrets do GitHub e Vercel (docs/deploy.md) e preencher os links de deploy no README.
 - Fase 6 pronta para execução local com `python -m uvicorn src.api.app:app`. Sem chave de API, análise retorna 503; saúde continua pública.
 - Limites: quota por processo e geração inicial com um worker; thread/HTTP em curso pode continuar após 504, mas não iniciar novas chamadas.
 - Fase 6 mesclada em `main`; histórico local reescrito para remover e-mails pessoais, referências remotas locais removidas e branch temporária da Fase 6 excluída.
@@ -21,6 +20,7 @@
 
 ## Log de sessões
 
+- 2026-12-18: Fase 4 — README como estudo de caso (badges CI/Deploy/cobertura), docs/roteiro-demo.md, docs/perguntas-entrevista.md e tests/test_docs.py.
 - 2026-12-18: Fase 3 — render.yaml (Docker, free, autoDeployTrigger off, envs sync:false), deploy.yml (workflow_run após CI, hook com ref, smoke com X-App-Version), contrato OpenAPI versionado e testado, prompt do Lovable com proxy na Vercel. Nenhum deploy disparado.
 - 2026-12-18: retry de 429/503 ativado no CLI dentro do teto (141 testes, 90,4%). 2ª execução real autorizada: 7 chamadas, 503 persistente, 340 s, US$ 0,0029, sem relatório; registrada em reports/.
 - 2026-12-18: Fase 2 — diagnóstico offline do 504, refatoração do Redator para narrativa com casos determinísticos, thinking low, teto de chamadas, ensaio CrewAI+MCP reais com LLM fake (136 testes, 90,2%). Execução real única autorizada: 503 UNAVAILABLE na 2ª chamada; registrada em reports/ sem chaves.
