@@ -298,3 +298,11 @@ Todos os números desta especificação vêm de dados gerados sinteticamente, de
 - **Configuração:** `CORS_ORIGINS` vazio equivale a `[]` (nenhuma origem). `ALLOW_LLM` continua exigindo `true` ou `false` explícito; vazio impede a API de subir (falha fechada, health check do Render vermelho).
 - **UI:** `docs/lovable-prompt.md` traz o prompt (React+TS+Tailwind, tipos gerados do OpenAPI, `VITE_API_URL=/api`) e o proxy em Vercel Functions (`api/analisar.ts` e `api/health.ts`, assinatura Web `fetch`), que guarda `API_ACCESS_KEY` e força `use_llm=false` sem `PROXY_ALLOW_LLM=true`. O checklist do painel está em `docs/deploy.md`.
 - **Pendente:** criar os serviços e os secrets exige ação da pessoa usuária nos painéis; nenhum deploy foi disparado nesta fase.
+
+## 16. Case de entrevista — Fase 4: estudo de caso
+
+- **README** reescrito como estudo de caso: problema de negócio, dados sintéticos e por quê, arquitetura em mermaid com Render e Vercel, decisões e trade-offs, métricas (modelo, qualidade e execuções reais), limitações, próximos passos, links de deploy (pendentes até a configuração dos painéis) e badges de CI, Deploy e cobertura. Afirmações desatualizadas foram corrigidas: retry de 429/503 no CLI, 10 tipos de alucinação, últimas execuções em 503, tipos e canais reais da base, latência medida.
+- **`docs/roteiro-demo.md`:** demonstração de 5 minutos, com preparação, falas, comandos e plano B offline.
+- **`docs/perguntas-entrevista.md`:** 15 perguntas com respostas baseadas no código e nos números versionados.
+- **`tests/test_docs.py`:** confere o aviso educacional em todos os documentos do case, links relativos existentes, seções do README, badge de cobertura ≥ `fail_under`, métricas do README iguais às de `reports/metrics.json`, 15 perguntas e roteiro de 0:00 a 5:00.
+- O badge de cobertura é estático (shields.io, sem serviço externo com token); o teste impede que fique abaixo do mínimo exigido pelo CI.
